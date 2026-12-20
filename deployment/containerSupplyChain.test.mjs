@@ -62,7 +62,7 @@ test('Meteor node stubs no longer need a bundled qs security exception', async (
     text('deployment/security-v7/check-dependencies.mjs'),
     text('package-lock.json').then(JSON.parse),
   ])
-  assert.equal(lock.packages['node_modules/meteor-node-stubs/node_modules/qs'].version, '6.16.0')
+  assert.equal(lock.packages['node_modules/meteor-node-stubs/node_modules/qs'].version, '6.16.1')
   assert.doesNotMatch(dockerfile, /rm[^\n]*meteor-node-stubs\/node_modules\/qs/)
   assert.doesNotMatch(policy, /bundledQs|!metadata\.inBundle/)
 })

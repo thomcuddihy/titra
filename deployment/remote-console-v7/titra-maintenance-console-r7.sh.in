@@ -527,7 +527,8 @@ run_action() {
 while :; do
   cat <<EOF
 
-Titra maintenance-r7 console
+Titra maintenance-r7 console - ${RELEASE_ID}
+  Use target v7 for the bundled candidate. Rollback restores the predeployment database.
   1) Status
   2) Verify and install staged r7 package
   3) Preview loading pinned predecessor, candidate, and MongoDB images
