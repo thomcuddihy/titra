@@ -59,7 +59,7 @@ describe('Timecards (server)', function () {
   it('rejects a string in hours before writing a timecard or task', async function () {
     await assert.rejects(
       async () => insertTimeCardMethod._execute({ userId }, {
-        projectId, task, date, hours: '1.5', user: userId,
+        projectId, task, date, dateOnly: '2026-02-10', hours: '1.5', user: userId,
       }),
       (error) => error instanceof Match.Error,
     )
@@ -67,16 +67,17 @@ describe('Timecards (server)', function () {
     assert.equal(await Tasks.find({ userId }).countAsync(), 0)
   })
 
-  it('consolidates multiple entries for the same day and task into the supplied total', async function () {
+  it('preserves separate bookings when a weekly edit is ambiguous', async function () {
     await Timecards.insertAsync({ ...key, hours: 1.25 })
     await Timecards.insertAsync({ ...key, hours: 2 })
     const differentTask = await Timecards.insertAsync({ ...key, task: 'Different task', hours: 4 })
 
-    await upsertTimecard(projectId, task, date, 3.25, userId)
+    await assert.rejects(() => upsertTimecard(projectId, task, date, 3.25, userId), {
+      error: 'notifications.week_aggregate_edit_conflict',
+    })
 
     const entries = await Timecards.find(key).fetchAsync()
-    assert.equal(entries.length, 1)
-    assert.equal(entries[0].hours, 3.25)
+    assert.deepEqual(entries.map(row => row.hours).sort(), [1.25, 2])
     assert.equal((await Timecards.findOneAsync(differentTask)).hours, 4)
   })
 
@@ -84,8 +85,8 @@ describe('Timecards (server)', function () {
     await assert.rejects(
       async () => bulkInsertTimecards._execute({ userId }, {
         timecards: [
-          { projectId, task, date, hours: 1.5 },
-          { projectId, task: 'Invalid input', date, hours: '2' },
+          { projectId, task, date, dateOnly: '2026-02-10', hours: 1.5 },
+          { projectId, task: 'Invalid input', date, dateOnly: '2026-02-10', hours: '2' },
         ],
       }),
       (error) => error instanceof Match.Error,

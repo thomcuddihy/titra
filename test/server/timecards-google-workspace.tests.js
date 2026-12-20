@@ -23,14 +23,14 @@ describe('Google Workspace time suggestions (server, mocked HTTP)', function () 
   const suggestions = () => asUser(userId, () => getGoogleWorkspaceData._execute({ userId }, { startDate, endDate }))
 
   it('requires an authorized Google connection', async function () {
-    await assert.rejects(suggestions, /authorize Google API access/)
+    await assert.rejects(suggestions, { error: 'google-workspace-authorization-required' })
   })
 
   it('converts an event and a sent email into duration suggestions without external calls', async function () {
     await Meteor.users.updateAsync(userId, { $set: { 'services.googleapi.serviceData': { accessToken: 'fixture-only' } } })
     const calendar = nock('https://www.googleapis.com', { reqheaders: { authorization: 'Bearer fixture-only' } })
       .get('/calendar/v3/calendars/primary/events')
-      .query({ singleEvents: 'true', timeMin: startDate.toISOString(), timeMax: endDate.toISOString() })
+      .query({ singleEvents: 'true', maxResults: '250', timeMin: startDate.toISOString(), timeMax: endDate.toISOString() })
       .reply(200, {
         items: [{
           summary: 'Weekly review', description: 'fixture',
@@ -39,7 +39,7 @@ describe('Google Workspace time suggestions (server, mocked HTTP)', function () 
       })
     const mail = nock('https://www.googleapis.com', { reqheaders: { authorization: 'Bearer fixture-only' } })
       .get('/gmail/v1/users/me/messages')
-      .query({ q: `in:sent after:${+startDate / 1000} before:${+endDate / 1000}` })
+      .query({ maxResults: '100', q: `in:sent after:${+startDate / 1000} before:${+endDate / 1000}` })
       .reply(200, { messages: [{ id: 'fixture' }, { id: 'no-headers' }] })
       .get('/gmail/v1/users/me/messages/fixture')
       .query({ format: 'metadata' })
@@ -47,7 +47,7 @@ describe('Google Workspace time suggestions (server, mocked HTTP)', function () 
         snippet: 'Summary of design review', internalDate: String(+startDate + 43200000), sizeEstimate: 512,
         payload: { headers: [
           { name: 'Subject', value: 'Design' }, { name: 'To', value: 'a@example.invalid' },
-          { name: 'CC', value: ', b@example.invalid' },
+          { name: 'CC', value: 'b@example.invalid' },
         ] },
       })
       .get('/gmail/v1/users/me/messages/no-headers')
@@ -63,6 +63,6 @@ describe('Google Workspace time suggestions (server, mocked HTTP)', function () 
     assert.equal(result.returnMessages[0].subject, 'Design')
     assert.equal(result.returnMessages[0].duration, 0.25)
     assert.equal(result.returnMessages[0].recipients, 'a@example.invalid, b@example.invalid')
-    assert.deepEqual(result.returnMessages[1], { date: '2026-02-10', sizeEstimate: 256, recipients: '' })
+    assert.deepEqual(result.returnMessages[1], { date: '2026-02-10', sizeEstimate: 256, recipients: '', subject: '', summary: '', customer: '', duration: 0.25, origin: '' })
   })
 })

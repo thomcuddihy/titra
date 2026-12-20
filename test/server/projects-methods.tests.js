@@ -22,7 +22,7 @@ describe('createProject (server)', function () {
   it('requires a project name and writes nothing when it is missing', async function () {
     await assert.rejects(
       async () => createProject._execute({ userId }, { projectArray: [] }),
-      { error: 'error-project-name-required' },
+      { error: 'project-invalid' },
     )
     assert.equal(await Projects.find({ userId }).countAsync(), 0)
   })

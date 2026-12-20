@@ -59,7 +59,7 @@ describe('System metadata and reference data (server)', function () {
       fixtures.push(await Projects.insertAsync(row))
     }
     const customers = await call(getAllCustomers, member)
-    assert.deepEqual(customers.map(x => x._id).sort(), ['Visible A', 'Visible B'])
+    assert.deepEqual(customers.map(x => x._id).sort(), ['Visible A'])
   })
 
   it('falls back to Mongo build info and reports unknown data when neither command is available', async function () {

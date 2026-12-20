@@ -31,7 +31,7 @@ describe('Shared dashboards (server)', function () {
 
   it('copies the user’s units and stores only a hash for a protected share', async function () {
     const password = 'Synthetic dashboard passphrase'
-    const id = await addDashboard._execute(owner, { projectId, timePeriod: 'all', password })
+    const id = await addDashboard._execute(owner, { projectId, timePeriod: 'currentMonth', password })
     const dashboard = await Dashboards.findOneAsync(id)
     assert.equal(dashboard.timeunit, 'h')
     assert.equal(dashboard.hoursToDays, 7)
@@ -40,7 +40,7 @@ describe('Shared dashboards (server)', function () {
   })
 
   it('rejects duplicate slugs but considers an existing slug available to its own dashboard', async function () {
-    const args = { projectId, timePeriod: 'all', slug }
+    const args = { projectId, timePeriod: 'currentMonth', slug }
     const dashboardId = await addDashboard._execute(owner, args)
     assert.equal(await checkDashboardSlug._execute(owner, { slug }), false)
     assert.equal(await checkDashboardSlug._execute(owner, { slug, currentDashboardId: dashboardId }), true)
@@ -49,8 +49,8 @@ describe('Shared dashboards (server)', function () {
   })
 
   it('rejects a conflicting slug on update and rotates a valid share password', async function () {
-    const taken = await addDashboard._execute(owner, { projectId, timePeriod: 'all', slug })
-    const dashboardId = await addDashboard._execute(owner, { projectId, timePeriod: 'all', slug: `${slug}-other` })
+    const taken = await addDashboard._execute(owner, { projectId, timePeriod: 'currentMonth', slug })
+    const dashboardId = await addDashboard._execute(owner, { projectId, timePeriod: 'currentMonth', slug: `${slug}-other` })
     await assert.rejects(() => updateDashboard._execute(owner, { dashboardId, slug }), { error: 'slug-exists' })
     assert.equal((await Dashboards.findOneAsync(dashboardId)).slug, `${slug}-other`)
     const password = 'Rotated fixture passphrase'
@@ -59,13 +59,13 @@ describe('Shared dashboards (server)', function () {
   })
 
   it('prevents an outsider from changing or removing a dashboard', async function () {
-    const dashboardId = await addDashboard._execute(owner, { projectId, timePeriod: 'all', slug })
-    const update = { dashboardId, timePeriod: 'this_week' }
+    const dashboardId = await addDashboard._execute(owner, { projectId, timePeriod: 'currentMonth', slug })
+    const update = { dashboardId, timePeriod: 'currentWeek' }
     await assert.rejects(() => updateDashboard._execute(outsider, update), { error: 'not-authorized' })
     await assert.rejects(() => removeDashboard._execute(outsider, { dashboardId }), { error: 'not-authorized' })
-    assert.equal((await Dashboards.findOneAsync(dashboardId)).timePeriod, 'all')
+    assert.equal((await Dashboards.findOneAsync(dashboardId)).timePeriod, 'currentMonth')
     await updateDashboard._execute(owner, update)
-    assert.equal((await Dashboards.findOneAsync(dashboardId)).timePeriod, 'this_week')
+    assert.equal((await Dashboards.findOneAsync(dashboardId)).timePeriod, 'currentWeek')
     assert.equal(await removeDashboard._execute(owner, { dashboardId }), 1)
   })
 })

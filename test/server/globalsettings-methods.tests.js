@@ -53,20 +53,24 @@ describe('Site settings (server)', function () {
     assert.ok((await getGlobalsettingCategories._execute(admin)).some(x => x._id === 'fixture'))
   })
 
-  it('stores OIDC fields without adding a secret when none was provided', async function () {
+  it('rejects a new OIDC configuration without a secret', async function () {
     await ServiceConfiguration.configurations.removeAsync({ service: 'oidc' })
-    await updateOidcSettings._execute(admin, { configuration: { clientId: 'fixture-oidc', secret: '' } })
+    await assert.rejects(() => updateOidcSettings._execute(admin, { configuration: { clientId: 'fixture-oidc', secret: '' } }), { error: 'invalid-oidc-configuration' })
     const setting = await ServiceConfiguration.configurations.findOneAsync({ service: 'oidc' })
-    assert.equal(setting.clientId, 'fixture-oidc')
-    assert.equal(setting.secret, undefined)
+    assert.equal(setting, undefined)
   })
 
   it('keeps the existing OIDC secret when an admin updates only the client ID', async function () {
     const configs = ServiceConfiguration.configurations
-    await configs.insertAsync({ service: 'oidc', clientId: 'old-fixture', secret: 'fixture-only' })
+    const secret = { algorithm: 'aes-128-gcm', ciphertext: 'opaque-test-value' }
+    await configs.insertAsync({
+      service: 'oidc', clientId: 'old-fixture', secret,
+      serverUrl: 'https://identity.example.test/realm', authorizationEndpoint: '/oauth/authorize',
+      tokenEndpoint: '/oauth/token', userinfoEndpoint: '/oauth/userinfo', requestPermissions: 'openid,profile,email',
+    })
     await updateOidcSettings._execute(admin, { configuration: { clientId: 'new-fixture' } })
     const saved = await configs.findOneAsync({ service: 'oidc' })
     assert.equal(saved.clientId, 'new-fixture')
-    assert.equal(saved.secret, 'fixture-only')
+    assert.deepEqual(saved.secret, secret)
   })
 })

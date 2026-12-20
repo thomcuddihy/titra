@@ -5,6 +5,12 @@ const appRoot = path.resolve(__dirname, '../..')
 
 module.exports = (config) => ({
   ...config,
+  // Meteor discovers *.test.mjs as well. Those files run under node --test
+  // and read source files directly, so keep them out of the Meteor bundle.
+  plugins: [
+    ...(config.plugins || []),
+    new (require('@rspack/core').IgnorePlugin)({ resourceRegExp: /\.test\.mjs$/ }),
+  ],
   externals: { nock: 'commonjs nock' },
   module: {
     ...config.module,

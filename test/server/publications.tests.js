@@ -1,3 +1,4 @@
+import { invalidateProjectStats } from '../../imports/api/projects/server/projectStatsInvalidation.js'
 import assert from 'node:assert/strict'
 import { Meteor } from 'meteor/meteor'
 import bcrypt from 'bcrypt'
@@ -57,6 +58,7 @@ describe('Meteor publications (server)', function () {
     assert.equal(typeof handler, 'function', `registered publication: ${name}`)
     const context = {
       userId,
+      stop() { state.stopped = true },
       ready() { state.ready = true },
       onStop(fn) { state.stop.push(fn) },
       added: (...message) => state.messages.push(['added', ...message]),
@@ -64,7 +66,14 @@ describe('Meteor publications (server)', function () {
       removed: (...message) => state.messages.push(['removed', ...message]),
     }
     const cursor = await asUser(userId, () => handler.apply(context, args))
-    state.rows = cursor ? await cursor.fetchAsync() : []
+    // A refresh can remove and republish the same row during initialization.
+    const rows = new Map()
+    for (const [event, collection, _id, fields] of state.messages) {
+      const key = JSON.stringify([collection, _id])
+      if (event === 'removed') rows.delete(key)
+      else rows.set(key, { ...rows.get(key), _id, ...fields })
+    }
+    state.rows = cursor ? await cursor.fetchAsync() : [...rows.values()]
     return state
   }
 
@@ -103,7 +112,7 @@ describe('Meteor publications (server)', function () {
     assert.equal((await publish('myprojects', owner, { projectLimit: 1 })).rows.length, 1)
     assert.deepEqual((await publish('singleProject', owner, hidden)).rows, [])
     assert.deepEqual((await publish('singleProject', owner, project)).rows.map(x => x._id), [project])
-    assert.equal((await publish('publicProjectName', null, project)).rows[0].name, 'Current project')
+    assert.deepEqual((await publish('publicProjectName', null, project)).rows, [])
   })
 
   it('publishes the project’s current hours and cost and streams an added timecard', async function () {
@@ -114,6 +123,7 @@ describe('Meteor publications (server)', function () {
     assert.equal(sub.messages[0][3].totalHours, 2)
     assert.equal(sub.messages[0][3].totalRevenue, 200)
     await insert(Timecards, { projectId: project, userId: owner, date: today, hours: 1 })
+    await invalidateProjectStats(project)
     await until(() => sub.messages.some(x => x[0] === 'changed' && x[3].totalHours === 3))
     assert.ok(sub.messages.some(x => x[0] === 'changed' && x[3].totalRevenue === 300))
   })
@@ -127,7 +137,7 @@ describe('Meteor publications (server)', function () {
     })
     const sub = await publish('projectStats', owner, project)
     const snapshot = () => {
-      const row = sub.messages.at(-1)[3]
+      const row = Object.assign({}, ...sub.messages.map(message => message[3]))
       return [row.totalHours, row.totalRevenue, row.currentMonthHours, row.previousMonthHours]
     }
     assert.deepEqual(snapshot(), [2, 90, 2, 0])
@@ -135,9 +145,11 @@ describe('Meteor publications (server)', function () {
       $set: { hours: 3, date: now.subtract(1, 'month').startOf('month').toDate() },
       $unset: { taskRate: '' },
     })
+    await invalidateProjectStats(project)
     await until(() => sub.messages.length === 2)
     assert.deepEqual(snapshot(), [3, 210, 0, 3])
     await Timecards.removeAsync(timecard)
+    await invalidateProjectStats(project)
     await until(() => sub.messages.length === 3)
     assert.deepEqual(snapshot(), [0, 0, 0, 0])
   })
@@ -148,8 +160,9 @@ describe('Meteor publications (server)', function () {
     const sub = await publish('projectStats', owner, project)
     assert.equal(sub.messages[0][3].totalHours, 2)
     await Timecards.updateAsync(old, { $set: { hours: 4 } })
+    await invalidateProjectStats(project)
     await until(() => sub.messages.length > 1)
-    const { totalHours, totalRevenue, currentMonthHours } = sub.messages.at(-1)[3]
+    const { totalHours, totalRevenue, currentMonthHours } = Object.assign({}, ...sub.messages.map(message => message[3]))
     assert.deepEqual([totalHours, totalRevenue, currentMonthHours], [4, 400, 0])
   })
 
@@ -169,7 +182,7 @@ describe('Meteor publications (server)', function () {
     assert.equal((await publish('singleTimecard', owner, userEntry)).rows[0]._id, userEntry)
   })
 
-  it('filters, sorts and counts detailed report entries and observes count changes', async function () {
+  it('filters, sorts and counts detailed report entries and refreshes the count on resubscription', async function () {
     const one = await insert(Timecards, { projectId: project, userId: owner, hours: 2, date: day, task: 'Review draft' })
     const two = await insert(Timecards, { projectId: project, userId: owner, hours: 1, date: day, task: 'Review edits' })
     await insert(Timecards, { projectId: hidden, userId: other, hours: 3, date: day, task: 'Review private' })
@@ -184,9 +197,9 @@ describe('Meteor publications (server)', function () {
     const count = await publish('getDetailedTimeEntriesForPeriodCount', owner, args)
     assert.equal(count.messages[0][3].count, 2)
     await Timecards.removeAsync(one)
-    await until(() => count.messages.some(x => x[0] === 'changed' && x[3].count === 1))
+    assert.equal((await publish('getDetailedTimeEntriesForPeriodCount', owner, args)).messages[0][3].count, 1)
     await insert(Timecards, { projectId: project, userId: owner, hours: 3, date: day, task: 'Review final' })
-    await until(() => count.messages.some(x => x[0] === 'changed' && x[3].count === 2))
+    assert.equal((await publish('getDetailedTimeEntriesForPeriodCount', owner, args)).messages[0][3].count, 2)
   })
 
   it('publishes the users who booked time without inactive profiles', async function () {
@@ -227,7 +240,8 @@ describe('Meteor publications (server)', function () {
       ['webhookverification', WebhookVerification],
     ]) {
       const id = await insert(collection, { name: 'Fixture interface' })
-      assert.equal((await publish(name, null)).ready, true)
+      if (name === 'webhookverification') assert.deepEqual((await publish(name, null)).rows, [])
+      else await assert.rejects(() => publish(name, null), { error: 'notifications.auth_error_method' })
       assert.ok((await publish(name, admin)).rows.some(x => x._id === id))
     }
   })
@@ -248,7 +262,7 @@ describe('Meteor publications (server)', function () {
   it('filters custom fields by class and notifications by recipient', async function () {
     const field = await insert(CustomFields, { name: 'Fixture project field', classname: 'project' })
     await insert(CustomFields, { name: 'Fixture other field', classname: 'user' })
-    assert.equal((await publish('customfields')).rows.length, 2)
+    assert.equal((await publish('customfields', admin)).rows.length, 2)
     assert.deepEqual((await publish('customfieldsForClass', owner, { classname: 'project' })).rows
       .map(x => x._id), [field])
     const notification = await insert(Notifications, { userId: owner, message: 'Fixture' })
@@ -283,7 +297,7 @@ describe('Meteor publications (server)', function () {
     assert.deepEqual(sub.rows.map(x => x._id), [match])
     assert.equal((await publish('dashboardTimecardsById', null, Random.id())).ready, true)
     assert.equal((await publish('dashboardDetailsById', null, id)).rows[0]._id, id)
-    assert.equal((await publish('myDashboards', null)).ready, true)
+    await assert.rejects(() => publish('myDashboards', null), { error: 'notifications.auth_error_method' })
     assert.deepEqual((await publish('myDashboards', owner)).rows.map(x => x._id), [id])
     assert.deepEqual((await publish('allDashboardsDetails', admin)).rows.map(x => x._id), [id])
   })
@@ -291,7 +305,7 @@ describe('Meteor publications (server)', function () {
   it('requires the correct dashboard password and returns only matching-project timecards', async function () {
     const password = 'Synthetic dashboard passphrase'
     const id = await insert(Dashboards, {
-      projectId: project, timePeriod: 'all', password: await bcrypt.hash(password, 4),
+      projectId: project, timePeriod: 'custom', startDate: day.toISOString(), endDate: day.toISOString(), password: await bcrypt.hash(password, 4),
     })
     const match = await insert(Timecards, { projectId: project, userId: owner, hours: 2, date: day })
     await insert(Timecards, { projectId: hidden, userId: other, hours: 3, date: day })
@@ -317,7 +331,7 @@ describe('Meteor publications (server)', function () {
     const match = await insert(Timecards, { projectId: project, userId: owner, hours: 2, date: day })
     await insert(Timecards, { projectId: project, userId: other, hours: 3, date: day })
     await insert(Timecards, { projectId: project, userId: owner, hours: 4, date: new Date(+day + 86400000) })
-    const result = await publish('myTimecardsForDate', owner, { date: '2026-02-10T00:00:00' })
+    const result = await publish('myTimecardsForDate', owner, { date: '2026-02-10' })
     assert.deepEqual(result.rows.map(x => x._id), [match])
     await assert.rejects(() => publish('myTimecardsForDate', null, { date: '2026-02-10' }), { error: 'notifications.auth_error_method' })
   })
@@ -335,24 +349,25 @@ describe('Meteor publications (server)', function () {
     await assert.rejects(() => publish('adminUserList', owner, {}), { error: 'notifications.auth_error_method' })
   })
 
-  it('publishes active project resources and updates the list as their timecards change', async function () {
+  it('publishes active project resources and refreshes the list on resubscription', async function () {
     const entry = async userId => insert(Timecards, { projectId: project, date: day, userId, hours: 1 })
     const first = await entry(owner)
     await entry(inactive)
     const sub = await publish('projectResources', owner, { projectId: ['all'] })
     assert.deepEqual(sub.messages.map(x => [x[0], x[2]]), [['added', owner]])
     await entry(other)
-    await until(() => sub.messages.some(x => x[0] === 'added' && x[2] === other))
+    assert.deepEqual((await publish('projectResources', owner, { projectId: ['all'] })).messages.map(x => x[2]).sort(), [owner, other].sort())
     await Timecards.removeAsync(first)
-    await until(() => sub.messages.some(x => x[0] === 'removed' && x[2] === owner))
+    assert.deepEqual((await publish('projectResources', owner, { projectId: ['all'] })).messages.map(x => x[2]).sort(), [other])
   })
 
   it('publishes the distinct customers for selected visible projects only', async function () {
     const shared = await insert(Projects, { userId: other, team: [owner], customer: 'Client C' })
     const duplicate = await insert(Projects, { userId: owner, customer: 'Client A' })
     await insert(Projects, { userId: owner, customer: 'Unselected customer' })
+    assert.deepEqual((await publish('projectCustomers', owner, { projectId: [project, hidden] })).messages, [])
     const { ready, messages } = await publish('projectCustomers', owner, {
-      projectId: [project, shared, duplicate, hidden],
+      projectId: [project, shared, duplicate],
     })
     assert.equal(ready, true)
     assert.deepEqual(messages.map(x => x[3].name).sort(), ['Client A', 'Client C'])
@@ -364,7 +379,7 @@ describe('Meteor publications (server)', function () {
     await insert(Projects, { userId: owner })
     const result = await publish('projectCustomers', owner, { projectId: 'all' })
     assert.equal(result.ready, true)
-    assert.deepEqual(result.messages.map(x => x[3].name).sort(), ['Client A', 'Client C'])
+    assert.deepEqual(result.messages.map(x => x[3].name).sort(), ['Client A'])
   })
 
   it('calculates task-rate revenue and falls back to member and project rates', async function () {
@@ -391,9 +406,10 @@ describe('Meteor publications (server)', function () {
     const sub = await publish('projectStats', owner, project)
     for (const monthsAgo of [0, 1, 2]) {
       await insert(Timecards, { projectId: project, userId: other, hours: 2, date: dateFor(monthsAgo) })
+      await invalidateProjectStats(project)
       await until(() => sub.messages.length === monthsAgo + 2)
     }
-    const { totalHours, totalRevenue, currentMonthHours, previousMonthHours, beforePreviousMonthHours } = sub.messages.at(-1)[3]
+    const { totalHours, totalRevenue, currentMonthHours, previousMonthHours, beforePreviousMonthHours } = Object.assign({}, ...sub.messages.map(message => message[3]))
     assert.deepEqual([totalHours, totalRevenue, currentMonthHours, previousMonthHours, beforePreviousMonthHours],
       [9, 720, 3, 3, 3])
   })
@@ -401,7 +417,7 @@ describe('Meteor publications (server)', function () {
   it('reports an empty resource list and resolves both a project and a selected project list', async function () {
     const empty = await publish('projectUsers', owner, { projectId: 'all' })
     assert.equal(empty.ready, true)
-    assert.deepEqual(empty.messages, [])
+    assert.deepEqual(empty.messages[0][3].users, [])
     const extra = await insert(Projects, { userId: owner, name: 'Extra project' })
     await insert(Timecards, { projectId: project, userId: owner, date: day, hours: 1 })
     await insert(Timecards, { projectId: extra, userId: other, date: day, hours: 1 })

@@ -66,10 +66,19 @@ describe('User accounts and preferences (server)', function () {
   })
 
   it('allows the first admin claim but prevents a second user from claiming admin', async function () {
-    assert.match(await claimAdmin._execute(caller), /Caller/)
-    assert.equal((await Meteor.users.findOneAsync(caller.userId)).isAdmin, true)
-    await assert.rejects(() => claimAdmin._execute(other), /Unable to claim admin rights/)
-    assert.notEqual((await Meteor.users.findOneAsync(other.userId)).isAdmin, true)
+    const old = process.env.TITRA_ENABLE_ADMIN_RECOVERY
+    try {
+      delete process.env.TITRA_ENABLE_ADMIN_RECOVERY
+      await assert.rejects(() => claimAdmin._execute(caller), { error: 'admin-recovery-disabled' })
+      process.env.TITRA_ENABLE_ADMIN_RECOVERY = 'true'
+      assert.match(await claimAdmin._execute(caller), /Caller/)
+      assert.equal((await Meteor.users.findOneAsync(caller.userId)).isAdmin, true)
+      await assert.rejects(() => claimAdmin._execute(other), { error: 'admin-recovery-not-needed' })
+      assert.notEqual((await Meteor.users.findOneAsync(other.userId)).isAdmin, true)
+    } finally {
+      if (old === undefined) delete process.env.TITRA_ENABLE_ADMIN_RECOVERY
+      else process.env.TITRA_ENABLE_ADMIN_RECOVERY = old
+    }
   })
 
   it('lets an admin create, manage and remove a user, but denies non-admin removal', async function () {
@@ -96,7 +105,7 @@ describe('User accounts and preferences (server)', function () {
   it('starts action verification when an anonymous profile becomes named', async function () {
     setting = await Globalsettings.insertAsync({ name: 'enableUserActionVerification', value: true })
     webhook = await WebhookVerification.insertAsync({
-      active: true, verificationPeriod: 2, serviceUrl: 'https://verification.example.invalid/form?keep=1',
+      active: true, securityVersion: 2, mappingVersion: 1, verificationPeriod: 2, serviceUrl: 'https://verification.example.invalid/form?keep=1',
       urlParam: 'person',
     })
     await updateProfile._execute(caller, { name: 'Renamed' })
@@ -126,7 +135,7 @@ describe('User accounts and preferences (server)', function () {
 
   it('assigns the default verification interface to a pending legacy user and detects configuration errors', async function () {
     await Meteor.users.updateAsync(caller.userId, { $set: { actionVerification: { required: true } } })
-    webhook = await WebhookVerification.insertAsync({ active: true })
+    webhook = await WebhookVerification.insertAsync({ active: true, securityVersion: 2, mappingVersion: 1 })
     await assert.rejects(() => getUserVerificationUrl._execute(caller), { error: 'service-url-not-configured' })
     assert.equal((await Meteor.users.findOneAsync(caller.userId)).actionVerification.webhookInterfaceId, webhook)
     await WebhookVerification.updateAsync(webhook, { $set: { serviceUrl: 'https://verification.example.invalid/' } })

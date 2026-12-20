@@ -14,7 +14,7 @@ import {
   outboundinterfacesrun, outboundinterfacesupdate,
 } from '../../imports/api/outboundinterfaces/server/methods.js'
 import {
-  getDefaultVerificationType, getWebhookVerification, processWebhookVerification,
+  getDefaultVerificationType, getWebhookVerification,
   webhookverificationinsert, webhookverificationremove, webhookverificationupdate,
 } from '../../imports/api/webhookverification/server/methods.js'
 
@@ -23,8 +23,11 @@ describe('Integration configuration and local processing (server)', function () 
   let member
   let projectId
   let name
+  let previousPolicy
 
   beforeEach(async function () {
+    previousPolicy = process.env.TITRA_ENABLE_UNSAFE_LEGACY_SCRIPTS
+    process.env.TITRA_ENABLE_UNSAFE_LEGACY_SCRIPTS = 'true'
     admin = { userId: await Meteor.users.insertAsync({ isAdmin: true, profile: { name: 'Admin' } }) }
     member = { userId: await Meteor.users.insertAsync({ profile: { name: 'Member' } }) }
     name = Random.id()
@@ -32,6 +35,8 @@ describe('Integration configuration and local processing (server)', function () 
   })
 
   afterEach(async function () {
+    if (previousPolicy === undefined) delete process.env.TITRA_ENABLE_UNSAFE_LEGACY_SCRIPTS
+    else process.env.TITRA_ENABLE_UNSAFE_LEGACY_SCRIPTS = previousPolicy
     for (const collection of [InboundInterfaces, OutboundInterfaces, WebhookVerification]) {
       await collection.removeAsync({ name })
     }
@@ -49,7 +54,7 @@ describe('Integration configuration and local processing (server)', function () 
     const [listed] = await getInboundInterfaces._execute(member)
     assert.equal(listed._id, _id)
     assert.equal(listed.processData, undefined)
-    await assert.rejects(() => getTasksFromInboundInterface._execute(member, { _id, projectId }), /inboundInterfaceError/)
+    await assert.rejects(() => getTasksFromInboundInterface._execute(member, { _id, projectId }), { error: 'interface-execution-failed' })
     await inboundinterfacesupdate._execute(admin, { ...input, _id, active: false })
     assert.deepEqual(await getInboundInterfaces._execute(member), [])
     await inboundinterfacesremove._execute(admin, { _id })
@@ -76,57 +81,45 @@ describe('Integration configuration and local processing (server)', function () 
     assert.equal(listed._id, _id)
     assert.equal(listed.processData, undefined)
     assert.equal(await outboundinterfacesrun._execute(member, { _id, data: [{ hours: 2 }] }), 'notifications.success')
-    await assert.rejects(() => outboundinterfacesrun._execute(member, { _id, data: [{ hours: 3 }] }), /unexpected input/)
+    await assert.rejects(() => outboundinterfacesrun._execute(member, { _id, data: [{ hours: 3 }] }), { error: 'interface-execution-failed' })
     await outboundinterfacesupdate._execute(admin, { ...input, _id, faIcon: 'changed' })
     assert.equal((await OutboundInterfaces.findOneAsync(_id)).faIcon, 'changed')
     await outboundinterfacesremove._execute(admin, { _id })
-    assert.equal(await outboundinterfacesrun._execute(member, { _id, data: [] }), false)
+    await assert.rejects(() => outboundinterfacesrun._execute(member, { _id, data: [] }), { error: 'not-authorized' })
   })
 
-  it('manages webhook configuration and associates a pending user with the active interface', async function () {
-    const definition = {
-      name, description: 'Fixture', allowedDomains: 'example.invalid', active: true,
-      processData: 'return { action: "complete", userId: this.webhookData.userId }',
+  it('requires provisioning before webhook activation and restricts verification to pending users', async function () {
+    const input = {
+      name, description: 'Fixture', active: false, verificationPeriod: 3, serviceUrl: '', urlParam: '', verificationType: 'Fixture default',
+      mappingRules: [{ eventPointer: '/event', eventEquals: 'ok', userIdPointer: '/userId', action: 'complete' }],
     }
-    await webhookverificationinsert._execute(admin, definition)
-    const { _id, verificationPeriod } = await WebhookVerification.findOneAsync({ name })
-    assert.equal(verificationPeriod, 30)
-    await webhookverificationupdate._execute(admin, { ...definition, _id, verificationType: 'Fixture verification' })
-    const [listed] = await getWebhookVerification._execute(member)
-    assert.equal(listed.processData, undefined)
-    await Meteor.users.updateAsync(member.userId, { $set: { actionVerification: { required: true } } })
-    assert.equal(await getDefaultVerificationType._execute(member), 'Fixture verification')
-    assert.equal((await Meteor.users.findOneAsync(member.userId)).actionVerification.webhookInterfaceId, _id)
-    const args = { _id, senderDomain: 'example.invalid', webhookData: { userId: member.userId } }
-    await assert.rejects(() => processWebhookVerification._execute({ connection: {} }, args), { error: 'not-authorized' })
-    const result = await processWebhookVerification._execute({}, args)
-    assert.equal(result.userId, member.userId)
-    assert.equal(result.action, 'complete')
-    await webhookverificationremove._execute(admin, { _id })
+    const { _id, secretEnvironmentVariable } = await webhookverificationinsert._execute(admin, input)
+    const activate = () => webhookverificationupdate._execute(admin, { ...input, _id, expectedRevision: 0, active: true })
+    await assert.rejects(activate, /Provision/)
+    process.env[secretEnvironmentVariable] = Buffer.alloc(32, 1).toString('base64url')
+    try {
+      await activate()
+      const [listed] = await getWebhookVerification._execute(member)
+      assert.equal(listed._id, _id)
+      assert.equal(listed.mappingRules, undefined)
+      assert.equal(await getDefaultVerificationType._execute(member), '')
+      await Meteor.users.updateAsync(member.userId, { $set: { actionVerification: { required: true, webhookInterfaceId: _id } } })
+      assert.equal(await getDefaultVerificationType._execute(member), 'Fixture default')
+      await webhookverificationremove._execute(admin, { _id, acknowledgeReferencedUsers: true })
+      await assert.rejects(() => getWebhookVerification._execute(member), { error: 'notifications.auth_error_method' })
+      assert.deepEqual(await getWebhookVerification._execute(admin), [])
+      assert.equal(await getDefaultVerificationType._execute(member), '')
+    } finally {
+      delete process.env[secretEnvironmentVariable]
+    }
+  })
+
+  it('does not expose obsolete script processing over DDP', function () {
+    assert.equal(Meteor.server.method_handlers['webhookverification.process'], undefined)
+  })
+
+  it('excludes legacy webhook scripts from verification choices', async function () {
+    await WebhookVerification.insertAsync({ name, active: true, processData: 'return null' })
     assert.deepEqual(await getWebhookVerification._execute(member), [])
-  })
-
-  it('reports the default type even for users without an outstanding verification', async function () {
-    const _id = await WebhookVerification.insertAsync({
-      name, active: true, verificationType: 'Fixture default',
-    })
-    assert.equal(await getDefaultVerificationType._execute(member), 'Fixture default')
-    await WebhookVerification.updateAsync(_id, { $set: { active: false } })
-    assert.equal(await getDefaultVerificationType._execute(member), '')
-  })
-  it('handles a configured verification sender and reports unusable integration output', async function () {
-    const _id = await WebhookVerification.insertAsync({
-      name, active: true, allowedDomains: '*.example.invalid',
-      processData: 'return { action: "complete", userId: this.webhookData.userId }',
-    })
-    const args = { _id, senderDomain: 'verify.example.invalid', webhookData: { userId: member.userId } }
-    const result = await processWebhookVerification._execute({}, args)
-    assert.equal(result.action, 'complete')
-    assert.equal(result.userId, member.userId)
-
-    await WebhookVerification.updateAsync(_id, { $set: { processData: 'return null' } })
-    await assert.rejects(() => processWebhookVerification._execute({}, args), /must return an object/)
-    await WebhookVerification.updateAsync(_id, { $set: { active: false } })
-    await assert.rejects(() => processWebhookVerification._execute({}, args), /not found or inactive/)
   })
 })

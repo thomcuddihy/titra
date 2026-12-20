@@ -70,15 +70,24 @@ describe('Project-task writing policy', function () {
 
   it('keeps task lists and autocomplete working for permitted team readers', async function () {
     const _id = await Tasks.insertAsync({ projectId: privateProjectId, name: 'Planned review' })
-    const context = { userId: actors.member.userId }
-    const list = await Meteor.server.publish_handlers.projectTasks.call(context, {
-      projectId: privateProjectId,
-    })
-    const suggestions = await Meteor.server.publish_handlers.mytasks.call(context, {
-      projectId: privateProjectId, filter: 'Planned',
-    })
-    assert.deepEqual((await list.fetchAsync()).map((row) => row._id), [_id])
-    assert.deepEqual((await suggestions.fetchAsync()).map((row) => row._id), [_id])
+    for (const publication of ['projectTasks', 'mytasks']) {
+      const stops = []
+      const ids = []
+      const context = {
+        userId: actors.member.userId,
+        onStop: callback => stops.push(callback),
+        added: (collection, id) => ids.push(id),
+        ready() {},
+      }
+      try {
+        const params = { projectId: privateProjectId }
+        if (publication === 'mytasks') params.filter = 'Planned'
+        await Meteor.server.publish_handlers[publication].call(context, params)
+        assert.deepEqual(ids, [_id])
+      } finally {
+        for (const stop of stops) await stop()
+      }
+    }
   })
 
   for (const role of ['owner', 'admin']) {

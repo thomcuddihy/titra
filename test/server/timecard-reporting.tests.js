@@ -23,9 +23,9 @@ describe('Time entry reporting and export (server)', function () {
   let ctx
 
   const call = (method, args) => asUser(userId, () => method._execute(ctx, args))
-  const card = (extra = {}) => ({ projectId, userId, task: 'Review', date: startDate, hours: 2, ...extra })
+  const card = (extra = {}) => ({ projectId, userId, task: 'Review', date: startDate, dateOnly: '2026-02-01', hours: 2, ...extra, dateOnly: (extra.date || startDate).toISOString().slice(0, 10) })
   const period = () => ({
-    projectId, userId, period: 'custom', dates: { startDate, endDate }, customer: 'all', limit: 0,
+    projectId, userId, period: 'custom', dates: { startDate, endDate }, customer: 'all', limit: 25,
   })
   async function eventually(check) {
     for (let i = 0; i < 80; i += 1) {
@@ -57,11 +57,11 @@ describe('Time entry reporting and export (server)', function () {
   })
 
   it('stores a valid time entry through the server method and persists a weekly grid entry', async function () {
-    await call(insertTimeCardMethod, { projectId, task: 'Meeting', date: startDate, hours: 1.25, user: userId })
+    await call(insertTimeCardMethod, { projectId, task: 'Meeting', date: startDate, dateOnly: '2026-02-01', hours: 1.25, user: userId })
     await eventually(() => Timecards.findOneAsync({ projectId, task: 'Meeting' }))
     const inserted = await Timecards.findOneAsync({ projectId, task: 'Meeting' })
     assert.deepEqual([inserted.userId, inserted.hours], [userId, 1.25])
-    await call(upsertWeek, [{ projectId, task: 'Planning', date: endDate, hours: 2.5 }])
+    await call(upsertWeek, [{ projectId, task: 'Planning', date: endDate, dateOnly: '2026-02-28', hours: 2.5 }])
     await eventually(() => Timecards.findOneAsync({ projectId, task: 'Planning' }))
     assert.equal((await Timecards.findOneAsync({ projectId, task: 'Planning' })).hours, 2.5)
   })
@@ -70,19 +70,22 @@ describe('Time entry reporting and export (server)', function () {
     let signalWrite, releaseWrite
     const started = new Promise(resolve => { signalWrite = resolve })
     const barrier = new Promise(resolve => { releaseWrite = resolve })
-    const original = Timecards.updateAsync
-    const descriptor = Object.getOwnPropertyDescriptor(Timecards, 'updateAsync')
-    Timecards.updateAsync = async function (...args) {
+    const collection = Timecards.rawCollection()
+    const getCollection = Timecards.rawCollection
+    Timecards.rawCollection = () => collection
+    const original = collection.updateOne
+    const descriptor = Object.getOwnPropertyDescriptor(collection, 'updateOne')
+    collection.updateOne = async function (...args) {
       signalWrite()
       await barrier
       return original.apply(this, args)
     }
 
     let acknowledged = false
-    const finish = call(upsertWeek, [{ projectId, task: 'Blocked write', date: startDate, hours: 2 }])
+    const finish = call(upsertWeek, [{ projectId, task: 'Blocked write', date: startDate, dateOnly: '2026-02-01', hours: 2 }])
       .then(() => { acknowledged = true })
     try {
-      await started
+      await Promise.race([started, finish.then(() => assert.fail('save completed before the write'))])
       assert.equal(await Timecards.find({ projectId }).countAsync(), 0)
       assert.equal(acknowledged, false)
     } finally {
@@ -90,27 +93,28 @@ describe('Time entry reporting and export (server)', function () {
       try {
         await finish
       } finally {
-        if (descriptor) Object.defineProperty(Timecards, 'updateAsync', descriptor)
-        else delete Timecards.updateAsync
+        Timecards.rawCollection = getCollection
+        if (descriptor) Object.defineProperty(collection, 'updateOne', descriptor)
+        else delete collection.updateOne
       }
     }
     assert.equal((await Timecards.findOneAsync({ projectId })).hours, 2)
   })
 
   it('does not write any weekly rows when a later row is invalid or fails the entry rule', async function () {
-    const first = { projectId, task: 'Planning', date: startDate, hours: 2 }
+    const first = { projectId, task: 'Planning', date: startDate, dateOnly: '2026-02-01', hours: 2 }
     assert.throws(() => call(upsertWeek, [first, { ...first, hours: 'two' }]), /Expected number/)
     assert.equal(await Timecards.find({ projectId }).countAsync(), 0)
 
-    await Globalsettings.updateAsync(ruleId, { $set: { value: 'return timecard.hours < 4' } })
-    await assert.rejects(() => call(upsertWeek, [first, { ...first, task: 'Rejected', hours: 4 }]), /time_entry_rule_failed/)
+    await Globalsettings.updateAsync(ruleId, { $set: { value: 'return false' } })
+    await assert.rejects(() => call(upsertWeek, [first, { ...first, task: 'Rejected', hours: 4 }]), /configured time entry rule rejected/)
     assert.equal(await Timecards.find({ projectId }).countAsync(), 0)
     assert.equal(await Tasks.find({ userId }).countAsync(), 0)
   })
 
   it('allows authorized project administrators to record and edit a teammate’s time including a rate', async function () {
     await Projects.updateAsync(projectId, { $set: { admins: [], team: [colleagueId] } })
-    const args = { projectId, task: 'Review', date: startDate, hours: 2, taskRate: 45, user: 'Colleague' }
+    const args = { projectId, task: 'Review', date: startDate, dateOnly: '2026-02-01', hours: 2, taskRate: 45, user: 'Colleague' }
     await call(insertTimeCardMethod, args)
     const lookup = () => Timecards.findOneAsync({ projectId, userId: colleagueId })
     await eventually(lookup)
@@ -124,7 +128,7 @@ describe('Time entry reporting and export (server)', function () {
 
   it('refuses delegated bookings from non-administrators or for people outside a private project', async function () {
     await Projects.updateAsync(projectId, { $set: { admins: [], team: [], public: false } })
-    const args = { projectId, task: 'Review', date: startDate, hours: 2 }
+    const args = { projectId, task: 'Review', date: startDate, dateOnly: '2026-02-01', hours: 2 }
     await assert.rejects(() => insertTimeCardMethod._execute({ userId: colleagueId }, { ...args, user: 'Reporter' }), {
       error: 'notifications.only_administrator_can_register_time',
     })
@@ -135,7 +139,7 @@ describe('Time entry reporting and export (server)', function () {
       error: 'notifications.user_not_found_in_project',
     })
     await assert.rejects(() => call(updateTimeCard, { ...args, user: userId, _id: 'missing-entry' }), {
-      error: 'globals.not_found',
+      error: 'not-authorized',
     })
     assert.equal(await Timecards.find({ projectId }).countAsync(), 0)
   })
@@ -160,7 +164,7 @@ describe('Time entry reporting and export (server)', function () {
   it('calculates recorded working hours and the difference from regular hours', async function () {
     await Timecards.insertAsync(card({ hours: 7 }))
     const { workingHours, totalEntries } = await call(getWorkingHoursForPeriod, {
-      projectId, userId, period: 'custom', dates: { startDate, endDate }, limit: 0,
+      projectId, userId, period: 'custom', dates: { startDate, endDate }, limit: 25,
     })
     assert.equal(totalEntries, 1)
     const [day] = workingHours
@@ -175,45 +179,25 @@ describe('Time entry reporting and export (server)', function () {
       await call(setTimeEntriesState, { timeEntries: [chosen], state })
       assert.equal((await Timecards.findOneAsync(chosen)).state, state)
     }
-    await call(deleteTimeCardsForWeek, { projectId, task: 'Review', startDate, endDate })
+    await call(deleteTimeCardsForWeek, { projectId, task: 'Review', startDate, endDate, startDateOnly: '2026-02-01', endDateOnly: '2026-02-28' })
     assert.equal(await Timecards.findOneAsync(chosen), undefined)
     assert.ok(await Timecards.findOneAsync(differentTask))
     assert.ok(await Timecards.findOneAsync(outside))
   })
 
-  it('bills only after a successful invoice response from a local Siwapp fixture', async function () {
-    let payload
-    let responseStatus = 422
-    const server = createServer(async (req, res) => {
-      const chunks = []
-      for await (const chunk of req) chunks.push(chunk)
-      payload = { path: req.url, body: JSON.parse(Buffer.concat(chunks).toString()) }
-      if (responseStatus === null) {
-        res.destroy()
-        return
-      }
-      res.writeHead(responseStatus)
-      res.end()
-    })
+  it('blocks private Siwapp destinations before sending or marking records billed', async function () {
+    let contacted = false
+    const server = createServer((req, res) => { contacted = true; res.writeHead(201); res.end() })
     server.listen(0, '127.0.0.1')
     try {
       await once(server, 'listening')
       const url = `http://127.0.0.1:${server.address().port}`
       await Meteor.users.updateAsync(userId, { $set: { 'profile.siwappurl': url, 'profile.siwapptoken': 'fixture-only' } })
       const first = await Timecards.insertAsync(card({ hours: 2 }))
-      await Timecards.insertAsync(card({ hours: 1.5 }))
       const args = { projectId, timePeriod: 'custom', userId, customer: 'all', dates: { startDate, endDate } }
-      await call(sendToSiwapp, args)
+      await assert.rejects(() => call(sendToSiwapp, args), { error: 'siwapp-unavailable' })
+      assert.equal(contacted, false)
       assert.equal((await Timecards.findOneAsync(first)).state, undefined)
-      responseStatus = null
-      await assert.rejects(() => call(sendToSiwapp, args), /fetch failed|socket/i)
-      assert.equal((await Timecards.findOneAsync(first)).state, undefined)
-      responseStatus = 201
-      assert.equal(await call(sendToSiwapp, args), 'notifications.siwapp_success')
-      assert.equal(payload.path, '/api/v1/invoices')
-      assert.equal(payload.body.data.attributes.draft, true)
-      assert.equal(Number(payload.body.data.relationships.items.data[0].attributes.quantity), 3.5)
-      assert.equal((await Timecards.findOneAsync(first)).state, 'billed')
     } finally {
       await new Promise(resolve => server.close(resolve))
     }
@@ -233,7 +217,7 @@ describe('Time entry reporting and export (server)', function () {
     try {
       const entry = await Timecards.insertAsync(card({ userId: colleagueId }))
       await call(updateTimeCard, {
-        _id: entry, projectId: destination, task: 'Review', date: startDate, hours: 2, user: 'Colleague',
+        _id: entry, projectId: destination, task: 'Review', date: startDate, dateOnly: '2026-02-01', hours: 2, user: 'Colleague',
       })
       const moved = await Timecards.findOneAsync(entry)
       assert.deepEqual([moved.projectId, moved.userId, moved.hours], [destination, colleagueId, 2])

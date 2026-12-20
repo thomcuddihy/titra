@@ -54,7 +54,7 @@ describe('Project administration and reporting (server)', function () {
   it('preserves a project when a team member attempts to archive or delete it', async function () {
     await archiveProject._execute({ userId: memberId }, { projectId })
     assert.notEqual((await Projects.findOneAsync(projectId)).archived, true)
-    await deleteProject._execute({ userId: memberId }, { projectId })
+    await assert.rejects(() => deleteProject._execute({ userId: memberId }, { projectId }), { error: 'not-authorized' })
     assert.ok(await Projects.findOneAsync(projectId))
     await deleteProject._execute({ userId: ownerId }, { projectId })
     assert.equal(await Projects.findOneAsync(projectId), undefined)
@@ -148,7 +148,7 @@ describe('Project administration and reporting (server)', function () {
       await updateProject._execute(caller, { projectId: id, projectArray: [...projectArray, { name: 'notbillable', value: true }] })
       assert.equal((await Projects.findOneAsync(id)).notbillable, true)
       await assert.rejects(() => updateProject._execute(caller, { projectId: id, projectArray: [] }), {
-        error: 'error-project-name-required',
+        error: 'project-invalid',
       })
       assert.equal((await Projects.findOneAsync(id)).name, 'Shared project')
     } finally {

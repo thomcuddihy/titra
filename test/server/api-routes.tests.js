@@ -13,6 +13,7 @@ describe('Project and time entry HTTP API (server)', function () {
   let userId
   let otherId
   let token
+  let ruleId
   let ownProject
   let otherProject
 
@@ -31,6 +32,7 @@ describe('Project and time entry HTTP API (server)', function () {
   }
 
   beforeEach(async function () {
+    ruleId = await Globalsettings.insertAsync({ name: 'timeEntryRule', value: 'return true' })
     userId = Random.id()
     otherId = Random.id()
     token = Random.id()
@@ -41,6 +43,7 @@ describe('Project and time entry HTTP API (server)', function () {
   })
 
   afterEach(async function () {
+    await Globalsettings.removeAsync(ruleId)
     const ids = { $in: [userId, otherId] }
     await Timecards.removeAsync({ userId: ids })
     await Tasks.removeAsync({ $or: [{ userId: ids }, { projectId: { $in: [ownProject, otherProject] } }] })
@@ -77,8 +80,8 @@ describe('Project and time entry HTTP API (server)', function () {
       ['/project/task/create/', { projectId: ownProject, name: 7 }],
     ]) {
       const result = await request(path, { body })
-      assert.equal(result.status, 500, path)
-      assert.match(result.message, /Invalid parameters/, path)
+      assert.equal(result.status, 400, path)
+      assert.match(result.message, /Invalid .*create request/, path)
     }
     assert.equal(await Timecards.find({ projectId: ownProject }).countAsync(), 0)
     assert.equal(await Tasks.find({ projectId: ownProject }).countAsync(), 0)
@@ -95,7 +98,7 @@ describe('Project and time entry HTTP API (server)', function () {
       assert.equal(result.payload, undefined, path)
     }
     assert.equal((await request('/project/task/create/', {
-      body: { projectId: otherProject, name: 'Review', start: '2026-02-10', end: '2026-02-11' },
+      body: { projectId: otherProject, name: 'Review', start: '2026-02-10T00:00:00.000Z', end: '2026-02-11T00:00:00.000Z', estimatedHours: 1 },
     })).status, 403)
     assert.equal(await Tasks.find({ projectId: otherProject }).countAsync(), 0)
   })
@@ -136,16 +139,16 @@ describe('Project and time entry HTTP API (server)', function () {
 
   it('starts, reads and stops the running timer', async function () {
     const call = (action, write = false) => request(`/timer/${action}/`, write ? { body: {} } : {})
-    assert.equal((await call('get')).status, 500)
+    assert.equal((await call('get')).status, 404)
     assert.equal((await call('start', true)).status, 200)
-    assert.equal((await call('start', true)).status, 500)
+    assert.equal((await call('start', true)).status, 409)
     const current = await call('get')
     const stopped = await call('stop', true)
     assert.equal(current.status, 200)
     assert.equal(stopped.status, 200)
     assert.equal(stopped.payload.startTime, current.payload.startTime)
     assert.ok(stopped.payload.duration >= current.payload.duration)
-    assert.equal((await call('stop', true)).status, 500)
+    assert.equal((await call('stop', true)).status, 404)
   })
 
   it('creates a project task and reports planned time versus actuals', async function () {
@@ -181,7 +184,7 @@ describe('Project and time entry HTTP API (server)', function () {
     assert.equal((await request(`/project/timeentries/${otherProject}`)).status, 403)
   })
 
-  it('ignores a verification webhook when disabled and applies configured actions when active', async function () {
+  it('refuses unsigned legacy webhook actions even when a legacy script is active', async function () {
     const webhook = '/user/action-verification/webhook/'
     assert.equal((await request(webhook, { body: {} })).status, 404)
     const settingId = await Globalsettings.insertAsync({ name: 'enableUserActionVerification', value: true })
@@ -194,22 +197,11 @@ describe('Project and time entry HTTP API (server)', function () {
         verificationPeriod: 2,
         processData: 'return { action: this.webhookData.action, userId: this.webhookData.userId }',
       })
-      assert.equal((await request(webhook, { body: {} })).status, 403)
-      await WebhookVerification.updateAsync(interfaceId, { $set: { allowedDomains: '127.0.0.1' } })
-      const call = action => request(webhook, { body: { userId, action } })
-      assert.equal((await call('')).status, 200)
-      assert.equal((await call('complete')).status, 404)
       await Meteor.users.updateAsync(userId, { $set: { actionVerification: { required: true } } })
-      assert.equal((await call('complete')).status, 200)
-      const completed = (await Meteor.users.findOneAsync(userId)).actionVerification
-      assert.equal(completed.completed, true)
-      assert.ok(completed.completedAt instanceof Date)
-      assert.equal((await call('revoke')).status, 200)
-      const revoked = (await Meteor.users.findOneAsync(userId)).actionVerification
-      assert.equal(revoked.completed, false)
-      assert.equal(revoked.completedAt, undefined)
-      assert.ok(revoked.deadline > completed.completedAt)
-      assert.equal((await call('not-a-configured-action')).status, 400)
+      for (const action of ['complete', 'revoke']) {
+        assert.equal((await request(webhook, { body: { userId, action } })).status, 404)
+        assert.deepEqual((await Meteor.users.findOneAsync(userId)).actionVerification, { required: true })
+      }
     } finally {
       if (interfaceId) await WebhookVerification.removeAsync(interfaceId)
       await Globalsettings.removeAsync(settingId)
@@ -219,8 +211,8 @@ describe('Project and time entry HTTP API (server)', function () {
   it('returns an error without writing data for a JSON null create request', async function () {
     for (const path of ['/timeentry/create/', '/project/task/create/']) {
       const result = await request(path, { body: null })
-      assert.equal(result.status, 500, path)
-      assert.match(result.message, /Missing mandatory parameters/, path)
+      assert.equal(result.status, 400, path)
+      assert.match(result.message, /Invalid .*create request/, path)
     }
     assert.equal(await Timecards.find({ projectId: ownProject }).countAsync(), 0)
     assert.equal(await Tasks.find({ projectId: ownProject }).countAsync(), 0)
