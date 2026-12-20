@@ -48,9 +48,9 @@ test('Meteor installer metadata matches the pinned bootstrap release and hardene
     text('deployment/security-v7/runtime/meteor-installer/npm-shrinkwrap.json').then(JSON.parse),
   ])
   const configured = dockerfile.match(/^ARG METEOR_RELEASE=([^\s]+)$/m)?.[1]
-  assert.equal(manifest.version, configured)
-  assert.equal(lock.version, configured)
-  assert.equal(lock.packages[''].version, configured)
+  assert.equal(manifest.version, `${configured}.0`)
+  assert.equal(lock.version, manifest.version)
+  assert.equal(lock.packages[''].version, manifest.version)
   assert.deepEqual(lock.packages[''].dependencies, manifest.dependencies)
   assert.equal(manifest.dependencies.tar, '7.5.22')
   assert.equal(manifest.dependencies.tmp, '0.2.7')

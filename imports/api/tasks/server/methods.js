@@ -62,7 +62,7 @@ const insertProjectTask = new ValidatedMethod({
       projectId: String,
       name: String,
       start: Date,
-      end: Date,
+      end: Match.Optional(Date),
       estimatedHours: Match.Optional(Number),
       dependencies: Match.Optional([String]),
       customfields: Match.Optional(Object),
@@ -70,7 +70,7 @@ const insertProjectTask = new ValidatedMethod({
   },
   mixins: [authenticationMixin, transactionLogMixin],
   async run({
-    projectId, name, start, end, estimatedHours, dependencies, customfields,
+    projectId, name, start, end = start, estimatedHours, dependencies, customfields,
   }) {
     // Resolve deterministic validation failures before reserving the project;
     // once the insert starts, any thrown driver result is outcome-unknown and

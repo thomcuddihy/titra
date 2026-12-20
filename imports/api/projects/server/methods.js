@@ -1,3 +1,4 @@
+import CustomFields from '../../customfields/customfields.js'
 import dayjs from 'dayjs'
 import utc from 'dayjs/plugin/utc'
 import { check, Match } from 'meteor/check'
@@ -68,6 +69,15 @@ const forbiddenProjectMutationFields = new Set([
   '_id', 'userId', 'team', 'admins', 'rates', 'projectRevision',
   '_statsRevision', 'lifecycleLock', 'lifecycleWriters', 'archived',
 ])
+
+async function projectInputFields() {
+  const fields = await CustomFields.find({ classname: 'project' }, { fields: { name: 1 } }).fetchAsync()
+  return new Set([
+    'name', 'color', 'startDate', 'endDate', 'desc', 'customer', 'defaultTask', 'notbillable',
+    'rate', 'target', 'public', 'wekanurl', 'selectedWekanList', 'selectedWekanSwimlanes', 'gitlabquery',
+    ...fields.map(({ name }) => name.replace(/[^A-Z0-9]/ig, '_')),
+  ])
+}
 
 function validProjectMutationField(name) {
   return typeof name === 'string' && name.length > 0 && name.length <= 128
@@ -254,12 +264,13 @@ const updateProject = new ValidatedMethod({
   },
   mixins: [authenticationMixin, transactionLogMixin],
   async run({ projectId, projectArray }) {
+    const allowedFields = await projectInputFields()
     let updateJSON = {}
     for (const projectAttribute of projectArray) {
       if (!projectAttribute || !validProjectMutationField(projectAttribute.name)) {
         throw new Meteor.Error('not-authorized')
       }
-      updateJSON[projectAttribute.name] = projectAttribute.value
+      if (allowedFields.has(projectAttribute.name)) updateJSON[projectAttribute.name] = projectAttribute.value
     }
     try {
       updateJSON = protectWekanCredential(normalizeWekanProjectFields(updateJSON))
@@ -319,12 +330,13 @@ const createProject = new ValidatedMethod({
   },
   mixins: [authenticationMixin, transactionLogMixin],
   async run({ projectArray }) {
+    const allowedFields = await projectInputFields()
     let updateJSON = {}
     for (const projectAttribute of projectArray) {
       if (!projectAttribute || !validProjectMutationField(projectAttribute.name)) {
         throw new Meteor.Error('not-authorized')
       }
-      updateJSON[projectAttribute.name] = projectAttribute.value
+      if (allowedFields.has(projectAttribute.name)) updateJSON[projectAttribute.name] = projectAttribute.value
     }
     try {
       updateJSON = protectWekanCredential(normalizeWekanProjectFields(updateJSON))

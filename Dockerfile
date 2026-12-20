@@ -1,8 +1,8 @@
-FROM node:24.20.0@sha256:be23f54a88d34e8824c741b19b91064094f92c1c97b194144bfc8b50d67258e2 AS builder
+FROM node:26.15.1@sha256:92161bd46fb90ae229ff170d73c37f231bb152f52d2264b72b8ac5d00c760f21 AS builder
 SHELL ["/bin/sh", "-euxc"]
-ARG METEOR_RELEASE=3.5.2
-ARG METEOR_INSTALLER_RELEASE=3.5.2
-ARG METEOR_INSTALLER_SHA512=sha512-IgZfhCbpglWZDpMtCq3nimXFnvNO6Lw7Y4gzhMxEEiQN5j9AjBHiRKjmHuzaXAExeybmQ9KVhvfgsKfrVajOLQ==
+ARG METEOR_RELEASE=3.6
+ARG METEOR_INSTALLER_RELEASE=3.6
+ARG METEOR_INSTALLER_SHA512=sha512-j+2FrD+4h6tpouf9ts6xHhh/FLoY1zi4ZyPE/FOibUF2vvClj8WuUBdXb59IDrL4Jsa3a2KslyPpt46GSAO6qg==
 ENV METEOR_ALLOW_SUPERUSER=true \
     npm_config_ignore_meteor_setup_exec_path=true \
     PATH=/root/.meteor:${PATH}
@@ -10,18 +10,18 @@ ENV METEOR_ALLOW_SUPERUSER=true \
 # executing a mutable remote shell script. Its original archive is verified
 # before a reviewed lock replaces the installer's vulnerable tar 6 dependency.
 COPY deployment/security-v7/runtime/meteor-installer/ /tmp/meteor-installer-policy/
-RUN npm pack "meteor@${METEOR_RELEASE}" --pack-destination /tmp \
+RUN npm pack "meteor@${METEOR_RELEASE}.0" --pack-destination /tmp \
     && node -e "const fs=require('fs'),crypto=require('crypto');const [file,expected]=process.argv.slice(1);const actual='sha512-'+crypto.createHash('sha512').update(fs.readFileSync(file)).digest('base64');if(actual!==expected){throw new Error('Meteor installer integrity mismatch')}" \
-      "/tmp/meteor-${METEOR_RELEASE}.tgz" "${METEOR_INSTALLER_SHA512}" \
+      "/tmp/meteor-${METEOR_RELEASE}.0.tgz" "${METEOR_INSTALLER_SHA512}" \
     && mkdir /tmp/meteor-installer \
-    && tar xzf "/tmp/meteor-${METEOR_RELEASE}.tgz" -C /tmp/meteor-installer --strip-components=1 \
+    && tar xzf "/tmp/meteor-${METEOR_RELEASE}.0.tgz" -C /tmp/meteor-installer --strip-components=1 \
     && cp /tmp/meteor-installer-policy/package.json /tmp/meteor-installer/package.json \
     && cp /tmp/meteor-installer-policy/npm-shrinkwrap.json /tmp/meteor-installer/npm-shrinkwrap.json \
     && cd /tmp/meteor-installer \
     && npm ci --ignore-scripts --no-audit --no-fund \
     && npm_config_global=true node cli.js install \
     && cd / \
-    && rm -rf "/tmp/meteor-${METEOR_RELEASE}.tgz" /tmp/meteor-installer /tmp/meteor-installer-policy \
+    && rm -rf "/tmp/meteor-${METEOR_RELEASE}.0.tgz" /tmp/meteor-installer /tmp/meteor-installer-policy \
     && test "$(meteor --version)" = "Meteor ${METEOR_INSTALLER_RELEASE}" \
     && test "$(meteor node -p 'process.versions.modules')" = "$(node -p 'process.versions.modules')"
 WORKDIR /app/
@@ -44,7 +44,7 @@ RUN test "$(tr -d '\r\n' < .meteor/release)" = "METEOR@${METEOR_RELEASE}" \
       client server imports \
     && meteor build /build/ --server-only
 
-FROM node:24.20.0-alpine@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf AS dependencies
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS dependencies
 SHELL ["/bin/sh", "-euxc"]
 RUN apk add --no-cache --virtual .build-deps g++ make python3
 COPY --from=builder /build/*.tar.gz /app/bundle.tar.gz
@@ -73,7 +73,7 @@ RUN tar xzf bundle.tar.gz \
     && rm -rf /app/server-runtime /app/email-runtime /app/remove-bundled-vulnerabilities.mjs \
     && apk del .build-deps
 
-FROM node:24.20.0-alpine@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf AS runtime
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS runtime
 SHELL ["/bin/sh", "-euxc"]
 ARG TITRA_VERSION
 ARG VCS_REF

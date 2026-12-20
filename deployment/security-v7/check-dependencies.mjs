@@ -76,8 +76,8 @@ const emailManifest = JSON.parse(await readFile(
 assert.equal(emailManifest.overrides.openpgp, '6.3.1')
 
 const dockerfile = await readFile('Dockerfile', 'utf8')
-assert.match(dockerfile, /^FROM node:24\.20\.0@sha256:[a-f0-9]{64} AS builder$/mu)
-assert.match(dockerfile, /^FROM node:24\.20\.0-alpine@sha256:[a-f0-9]{64} AS (dependencies|runtime)$/mu)
+assert.match(dockerfile, /^FROM node:26\.15\.1@sha256:[a-f0-9]{64} AS builder$/mu)
+assert.match(dockerfile, /^FROM node:26\.15\.1-alpine@sha256:[a-f0-9]{64} AS (dependencies|runtime)$/mu)
 assert.match(dockerfile, /node \/app\/remove-bundled-vulnerabilities\.mjs/u)
 assert.doesNotMatch(dockerfile, /curl\s+[^\n]*\|\s*(sh|bash)/u)
 

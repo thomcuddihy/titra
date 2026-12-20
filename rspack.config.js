@@ -20,7 +20,11 @@ function productionClientChunks(Meteor) {
 /**
  * Rspack configuration for Meteor projects.
  */
-module.exports = defineConfig((Meteor) => ({
+const configureServerTests = (Meteor, config) => (Meteor.isServer && Meteor.isTest
+  ? require('./test/tooling/rspack.cjs')(config)
+  : config)
+
+module.exports = defineConfig((Meteor) => configureServerTests(Meteor, {
   ...productionClientChunks(Meteor),
   resolve: {
     // make sure rspack resolves the extensions we use and skip .d.ts

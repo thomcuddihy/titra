@@ -46,3 +46,5 @@ credentials/
 # Meteor Modern-Tools build context directories
 */build-assets*
 */build-chunks*
+
+/test/coverage/

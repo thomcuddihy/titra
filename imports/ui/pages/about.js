@@ -3,8 +3,8 @@ import { t } from '../../utils/i18n.js'
 import { emojify, getGlobalSetting } from '../../utils/frontend_helpers'
 import './about.html'
 
-const CHANGELOG_URL = 'https://github.com/kromitgmbh/titra/tags'
-const CHANGELOG_API_URL = 'https://api.github.com/repos/kromitgmbh/titra'
+const CHANGELOG_URL = 'https://github.com/titraio/titra/tags'
+const CHANGELOG_API_URL = 'https://api.github.com/repos/titraio/titra'
 
 function showChangelogError(templateInstance) {
   templateInstance.$('#titra-changelog').text(t('settings.titra_changelog_error'))
@@ -42,7 +42,7 @@ Template.about.events({
     event.preventDefault()
     if (!templateInstance.$('#changelog').hasClass('show')) {
       $.getJSON(`${CHANGELOG_API_URL}/tags`).done((data) => {
-        const tag = Array.isArray(data) ? data[2] : undefined
+        const tag = Array.isArray(data) ? data.find((item) => /^v\d+\.\d+\.\d+$/u.test(item?.name)) : undefined
         const sha = typeof tag?.commit?.sha === 'string' ? tag.commit.sha : ''
         if (!/^[\da-f]{40,64}$/iu.test(sha)) {
           showChangelogError(templateInstance)

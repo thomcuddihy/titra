@@ -121,7 +121,7 @@ class WorkflowHardeningTests(unittest.TestCase):
         publish_test = job_block(self.publish, "test")
         docs_build = job_block(self.docs, "build")
         for block in (publish_test, docs_build):
-            self.assertRegex(block, r'node-version:\s*["\']24\.20\.0["\']')
+            self.assertRegex(block, r'node-version:\s*["\']26\.15\.1["\']')
             self.assertIn("npm ci --no-audit --no-fund", block)
             self.assertIn("run: npm test", block)
             self.assertLess(block.index("npm ci"), block.index("run: npm test"))
