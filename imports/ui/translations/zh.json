@@ -365,6 +365,7 @@
   "details": {
     "exportFilterNotVisible": "部分筛选条件要求您是项目成员。请移除这些筛选条件或选择您参与的项目。未下载文件。",
     "exportPageTooLarge": "一个导出页面超过服务器的 2 MiB 限制。请缩小筛选范围后重试。未下载文件。",
+    "exportUpdateStatus": "将本次下载中的新记录标记为已导出",
     "exportScope": "CSV / Excel 范围",
     "exportCurrent": "当前页",
     "exportAll": "所有匹配记录",

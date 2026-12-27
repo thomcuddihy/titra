@@ -185,6 +185,9 @@ target_image_id_is_allowed() {
 validate_loaded_target_state() {
   local target_kind=$1 state keys package_release ref actual_id archive archive_sha expected_sha
   state=$(target_loaded_state "$target_kind")
+  if [[ ! -e $state && ! -L $state ]]; then
+    die "Missing ${target_kind} image receipt for $(release_value PACKAGE_RELEASE_ID). Use this release's console option 3 to preview, then 4 to load and verify images, even if already present. Confirm with 1 before retrying. Receipt: ${state}"
+  fi
   require_secure_regular_file "$state"
   keys=$(awk -F= '{print $1}' "$state" | paste -sd ',' -)
   [[ $keys == 'format_version,package_release_id,target_kind,image_ref,actual_image_id,archive_sha256,loaded_at_utc' ]] ||

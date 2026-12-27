@@ -103,6 +103,7 @@ function createExportForTemplate(templateInstance, view, currentRows) {
 }
 
 Template.exportControls.helpers({
+  updateStatus: () => Template.currentData().controller.updateStatus.get(),
   busy: () => Template.currentData().controller.busy.get(),
   canCancel: () => Template.currentData().controller.stage.get() !== 'marking',
   selected(scope) { return Template.instance().data.controller.scope.get() === scope },
@@ -129,6 +130,10 @@ Template.exportControls.helpers({
   },
 })
 Template.exportControls.events({
+  'change .js-export-update-status': (event, instance) => {
+    const { controller } = instance.data
+    if (!controller.busy.get()) controller.updateStatus.set(event.currentTarget.checked)
+  },
   'click .js-export-scope': (event, templateInstance) => {
     event.preventDefault()
     const { controller } = templateInstance.data

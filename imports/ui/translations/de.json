@@ -365,6 +365,7 @@
   "details": {
     "exportFilterNotVisible": "Einige Filter erfordern Projektmitgliedschaft. Diese Filter entfernen oder eigene Projekte auswählen. Keine Datei wurde heruntergeladen.",
     "exportPageTooLarge": "Eine Exportseite überschreitet das Serverlimit von 2 MiB. Filter einschränken und erneut versuchen. Keine Datei wurde heruntergeladen.",
+    "exportUpdateStatus": "Neue Einträge in diesem Download als exportiert markieren",
     "exportScope": "CSV-/Excel-Umfang",
     "exportCurrent": "Aktuelle Seite",
     "exportAll": "Alle passenden Einträge",

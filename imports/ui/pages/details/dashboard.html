@@ -23,7 +23,13 @@
         <h4 class="mb-5 text-center">{{projectName}}</h4>
       {{else}}
         {{#unless timecards}}
-          <div class="text-center">{{t "tabular.sZeroRecords"}}</div>
+          {{#if chartLoading}}
+            <div role="status">{{t "globals.loading"}}</div>
+          {{else if chartError}}
+            <div role="alert">{{t "details.loadFailed"}} <button type="button" class="btn btn-secondary js-chart-retry">{{t "globals.retry"}}</button></div>
+          {{else}}
+            <div class="text-center">{{t "tabular.sZeroRecords"}}</div>
+          {{/if}}
         {{/unless}}
       {{/if}}
         <div class="row mb-4">

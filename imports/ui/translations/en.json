@@ -361,6 +361,7 @@
   "details": {
     "exportFilterNotVisible": "Some selected filters require project membership. Remove those filters or select projects you belong to. No file was downloaded.",
     "exportPageTooLarge": "One export page exceeds the server’s 2 MiB limit. Narrow the filters and try again. No file was downloaded.",
+    "exportUpdateStatus": "Mark new entries in this download as exported",
     "exportScope": "CSV / Excel scope",
     "exportCurrent": "Current page",
     "exportAll": "All matching records",

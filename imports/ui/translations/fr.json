@@ -365,6 +365,7 @@
   "details": {
     "exportFilterNotVisible": "Certains filtres nécessitent d’être membre du projet. Retirez-les ou sélectionnez vos projets. Aucun fichier n’a été téléchargé.",
     "exportPageTooLarge": "Une page dépasse la limite serveur de 2 Mio. Réduisez les filtres et réessayez. Aucun fichier n’a été téléchargé.",
+    "exportUpdateStatus": "Marquer les nouvelles entrées de ce téléchargement comme exportées",
     "exportScope": "Portée CSV / Excel",
     "exportCurrent": "Page actuelle",
     "exportAll": "Tous les résultats correspondants",

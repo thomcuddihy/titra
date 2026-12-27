@@ -5,6 +5,12 @@
       <button type="button" class="btn btn-sm {{#if selected 'current'}}btn-primary{{else}}btn-secondary{{/if}} js-export-scope" data-scope="current" aria-pressed="{{selected 'current'}}" disabled="{{busy}}">{{t "details.exportCurrent"}}</button>
       <button type="button" class="btn btn-sm {{#if selected 'all'}}btn-primary{{else}}btn-secondary{{/if}} js-export-scope" data-scope="all" aria-pressed="{{selected 'all'}}" disabled="{{busy}}">{{t "details.exportAll"}}</button>
     </div>
+    {{#if detailed}}
+      <label class="d-flex align-items-center gap-2 my-2">
+        <input type="checkbox" class="form-check-input mt-0 js-export-update-status" checked="{{updateStatus}}" disabled="{{busy}}">
+        {{t "details.exportUpdateStatus"}}
+      </label>
+    {{/if}}
     <div class="small">{{t "details.exportLimits"}}</div>
     {{#if busy}}
       <div role="status" class="mt-2">

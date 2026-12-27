@@ -365,6 +365,7 @@
   "details": {
     "exportFilterNotVisible": "Algunos filtros requieren pertenecer al proyecto. Quite esos filtros o seleccione proyectos a los que pertenece. No se descargó ningún archivo.",
     "exportPageTooLarge": "Una página supera el límite del servidor de 2 MiB. Reduzca los filtros e inténtelo de nuevo. No se descargó ningún archivo.",
+    "exportUpdateStatus": "Marcar como exportadas las entradas nuevas de esta descarga",
     "exportScope": "Alcance CSV / Excel",
     "exportCurrent": "Página actual",
     "exportAll": "Todos los registros coincidentes",

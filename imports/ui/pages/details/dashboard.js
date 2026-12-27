@@ -15,7 +15,13 @@ import {
   getUserTimeUnitVerbose,
   waitForElement,
 } from '../../../utils/frontend_helpers'
+import { collectExportPages } from '../../../utils/exportCollection.js'
 import './dashboard.html'
+
+function dashboardRows(instance) {
+  if (instance.internalCharts) return instance.chartRows.get()
+  return Timecards.find({}, { sort: { date: 1 } }).fetch()
+}
 import Timecards from '../../../api/timecards/timecards'
 import Projects from '../../../api/projects/projects'
 import { Dashboards } from '../../../api/dashboards/dashboards'
@@ -72,10 +78,14 @@ Template.dashboard.onCreated(function dashboardCreated() {
   this.isAuthenticated   = new ReactiveVar(null);
   this.password          = new ReactiveVar(null);
   this.totalHours        = new ReactiveVar(0)
+  this.internalCharts = !FlowRouter.getParam('_id')
+  this.chartRows = new ReactiveVar([])
+  this.chartPhase = new ReactiveVar(this.internalCharts ? 'loading' : 'ready')
+  this.chartRetry = new ReactiveVar(0)
 
   dayjs.extend(utc)
   dayjs.extend(customParseFormat)
-  this.autorun(() => {
+  this.autorun((computation) => {
     if (FlowRouter.getParam('_id')) {
       const dashboardIdentifier = FlowRouter.getParam('_id');
       handle = this.subscribe('dashboardPublicMeta', dashboardIdentifier);
@@ -157,47 +167,50 @@ Template.dashboard.onCreated(function dashboardCreated() {
     } else if (this.data?.project.get()
       && this.data?.resource.get()
       && this.data?.customer.get()
-      && this.data?.period.get() && this.data?.period.get() !== 'all') {
-
-        this.hasPassword.set(false);
-        this.isAuthenticated.set(true);
-
-        // When this is internally in the overview
-        if (this.data?.period.get() === 'custom') {
-          this.detailedTimeEntriesHandle = this.subscribe(
-            'getDetailedTimeEntriesForPeriod',
-            {
-              projectId: this.data?.project.get(),
-              userId: this.data?.resource.get(),
-              customer: this.data?.customer.get(),
-              period: this.data?.period.get(),
-              dates: {
-                startDate: getUserSetting('customStartDate') ? getUserSetting('customStartDate') : dayjs.utc().startOf('month').toDate(),
-                endDate: getUserSetting('customEndDate') ? getUserSetting('customEndDate') : dayjs.utc().toDate(),
-              },
-              limit: -1,
-            },
-          )
-        } else {
-          this.detailedTimeEntriesHandle = this.subscribe(
-            'getDetailedTimeEntriesForPeriod',
-            {
-              projectId: this.data?.project.get(),
-              userId: this.data?.resource.get(),
-              customer: this.data?.customer.get(),
-              period: this.data?.period.get(),
-              limit: -1,
-            },
-          )
-       }
+      && this.data?.period.get()) {
+      this.chartRetry.get()
+      this.hasPassword.set(false)
+      this.isAuthenticated.set(true)
+      this.chartPhase.set('loading')
+      this.chartRows.set([])
+      const query = {
+        projectId: this.data.project.get(),
+        userId: this.data.resource.get(),
+        customer: this.data.customer.get(),
+        period: this.data.period.get(),
+      }
+      if (query.period === 'custom') {
+        query.dates = {
+          startDate: getUserSetting('customStartDate') || dayjs.utc().startOf('month').toDate(),
+          endDate: getUserSetting('customEndDate') || dayjs.utc().toDate(),
+        }
+      }
+      // Read bounded pages into a private snapshot. Never mix in documents
+      // retained by another tab, or run the export status mutation.
+      const isCancelled = () => computation.invalidated || this.view.isDestroyed
+      collectExportPages({
+        isCancelled,
+        fetchPage: ({ page, limit }) => Meteor.callAsync('timecards.exportPage', {
+          view: 'detailed', query, page, limit,
+        }),
+      }).then((rows) => {
+        if (isCancelled()) return
+        this.chartRows.set(rows.sort((a, b) => a.date - b.date))
+        this.chartPhase.set('ready')
+      }).catch((error) => {
+        if (isCancelled()) return
+        this.chartPhase.set('error')
+        console.error(error)
+      })
     }
   })
 })
 
 Template.dashboard.onRendered(() => {
   const templateInstance = Template.instance()
-  templateInstance.autorun(() => {
-    if (templateInstance.subscriptionsReady() && Timecards.find().fetch().length > 0) {
+  templateInstance.autorun((computation) => {
+    const rows = dashboardRows(templateInstance)
+    if (templateInstance.subscriptionsReady() && rows.length > 0) {
       window.requestAnimationFrame(() => {
         import('frappe-charts').then(async (chartModule) => {
           const { Chart } = chartModule
@@ -206,25 +219,21 @@ Template.dashboard.onRendered(() => {
           const taskmap = new Map()
           const datemap = new Map()
           const precision = getUserSetting('precision')
-          for (const timecard of Timecards.find({}, { sort: { date: 1 } }).fetch()) {
+          for (const timecard of rows) {
+            if (computation.invalidated) return
             const emojifiedTask = await emojify(timecard.task)
-            taskmap.set(
-              $('<span>').text(emojifiedTask).html(),
-              taskmap.get(timecard.task)
-                ? Number(taskmap.get(timecard.task) + Number(timeInUnitHelper(timecard.hours)))
-                : Number(timeInUnitHelper(timecard.hours)),
-            )
-            datemap.set(
-              dayjs.utc(timecard.date).format('DDMMYYYY'),
-              datemap.get(dayjs.utc(timecard.date).format('DDMMYYYY'))
-                ? Number(Number(datemap.get(dayjs(timecard.date).format('DDMMYYYY'))) + Number(timeInUnitHelper(timecard.hours)))
-                : Number(timeInUnitHelper(timecard.hours)),
-            )
+            const task = $('<span>').text(emojifiedTask).html()
+            const date = dayjs.utc(timecard.date).format('DDMMYYYY')
+            const hours = Number(timeInUnitHelper(timecard.hours))
+            taskmap.set(task, (taskmap.get(task) || 0) + hours)
+            datemap.set(date, (datemap.get(date) || 0) + hours)
             temphours += timecard.hours
           }
+          if (computation.invalidated) return
           templateInstance.totalHours.set(temphours)
           if (!templateInstance.view.isDestroyed) {
             waitForElement(templateInstance, '.js-linechart-container').then((linechartContainer) => {
+              if (computation.invalidated) return
               if (templateInstance.linechart) {
                 templateInstance.linechart.destroy()
               }
@@ -246,6 +255,7 @@ Template.dashboard.onRendered(() => {
               })
             })
             waitForElement(templateInstance, '.js-piechart-container').then((piechartContainer) => {
+              if (computation.invalidated) return
               if (templateInstance.piechart) {
                 templateInstance.piechart.destroy()
               }
@@ -285,7 +295,14 @@ Template.dashboard.onRendered(() => {
 })
 
 Template.dashboard.helpers({
-  timecards: () => (Timecards.find().fetch().length > 0 ? Timecards.find() : false),
+  chartLoading: () => Template.instance().chartPhase.get() === 'loading',
+  chartError: () => Template.instance().chartPhase.get() === 'error',
+  timecards() {
+    const instance = Template.instance()
+    if (!instance.internalCharts) return Timecards.findOne() ? Timecards.find() : false
+    const rows = instance.chartRows.get()
+    return rows.length ? rows : false
+  },
   projectName: () => (Projects.findOne() ? Projects.findOne().name : false),
   formatDate: (date) => dayjs.utc(date).format(getGlobalSetting('dateformatVerbose')),
   period: () => periodToString(Dashboards.findOne().timePeriod),
@@ -334,6 +351,9 @@ Template.dashboard.helpers({
 })
 
 Template.dashboard.events({
+  'click .js-chart-retry'(event, instance) {
+    instance.chartRetry.set(instance.chartRetry.get() + 1)
+  },
   'click #pwSubmit'(e, tpl) {
     const password = tpl.find('#pwInput').value.trim();
     tpl.password.set(password);

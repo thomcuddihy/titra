@@ -39,6 +39,7 @@ function createDetailsExportController({
   saveCsv, saveXlsx, markExported, prepareQuery = async () => {},
 }) {
   const scope = new ReactiveVar('current')
+  const updateStatus = new ReactiveVar(false)
   const busy = new ReactiveVar(false)
   const progress = new ReactiveVar()
   const error = new ReactiveVar()
@@ -47,7 +48,7 @@ function createDetailsExportController({
   let active
   let disposed = false
   return {
-    scope, busy, progress, error, completed, stage,
+    scope, updateStatus, busy, progress, error, completed, stage,
     cancel() { if (active && !active.saved) active.cancelled = true },
     dispose() { disposed = true; if (active && !active.saved) active.cancelled = true },
     async run(format) {
@@ -65,6 +66,7 @@ function createDetailsExportController({
         // Snapshot current rows too: they must not change during compression.
         const captured = snapshot()
         const mode = scope.get()
+        const shouldMark = captured.view === 'detailed' && updateStatus.get() === true
         if (mode === 'all') await prepareQuery(captured)
         beforeSave()
         const entries = mode === 'all' ? await collectExportPages({
@@ -84,7 +86,7 @@ function createDetailsExportController({
         completed.set(entries.length)
         // Once the download has started, changes to the displayed filters must
         // not change or cancel marking this exact file's eligible timecards.
-        if (captured.view === 'detailed') {
+        if (shouldMark) {
           stage.set('marking')
           const ids = exportedTimecardIds(entries)
           for (let offset = 0; offset < ids.length; offset += 1000) {

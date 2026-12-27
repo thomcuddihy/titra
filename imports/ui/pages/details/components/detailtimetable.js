@@ -143,6 +143,10 @@ Template.detailtimetable.onCreated(function workingtimetableCreated() {
       this.exportQuery = subscriptionParameters
       this.detailedEntriesPeriodCountHandle = this.subscribe('getDetailedTimeEntriesForPeriodCount', subscriptionParameters, { onStop })
       this.detailedTimeEntriesForPeriodHandle = this.subscribe('getDetailedTimeEntriesForPeriod', subscriptionParameters, { onStop })
+      // This selector resolves project IDs from Minimongo. A cold load can
+      // otherwise capture an empty project list before publication readiness.
+      if (!this.myProjectsHandle.ready() || !this.projectResourcesHandle.ready()
+        || !this.timeCustomFieldsHandle.ready() || !this.projectCustomFieldsHandle.ready()) return
       buildDetailedTimeEntriesForPeriodSelectorAsync(subscriptionParameters).then((selector) => {
         if (!this.request.current(requestSequence)) return
         // Minimongo contains the published page already; don't skip it twice.

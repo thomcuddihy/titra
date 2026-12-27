@@ -39,7 +39,7 @@
             </div>
         </div>
     </div>
-    {{>exportControls controller=exportController}}
+    {{>exportControls controller=exportController detailed=true}}
   {{>tableRequestFeedback request=request}}
     <div id="datatable-container" class="my-3 {{#if tableHidden}}invisible{{/if}}" aria-hidden="{{tableHidden}}" inert="{{tableInert}}">
     </div>
