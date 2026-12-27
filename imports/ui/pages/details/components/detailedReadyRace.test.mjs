@@ -47,13 +47,14 @@ function reactiveHarness() {
 test('Detailed view follows the newest unready subscription after rapid filter and limit changes', async () => {
   const { ReactiveVar, autorun, flush } = reactiveHarness()
   let created; let rendered
+  const projectsReady = new ReactiveVar(false)
   const selectors = []; const subscriptions = []; const tables = []
   const instance = {
     data: Object.fromEntries(Object.entries({ project: 'all', resource: 'all', customer: 'all', period: 'all', limit: 500 })
       .map(([key, value]) => [key, new ReactiveVar(value)])),
     autorun,
     subscribe(name) {
-      const ready = new ReactiveVar(!name.startsWith('getDetailed'))
+      const ready = name === 'myprojects' ? projectsReady : new ReactiveVar(!name.startsWith('getDetailed'))
       const handle = { ready: () => ready.get() }
       subscriptions.push({ name, ready, handle })
       return handle
@@ -85,6 +86,10 @@ test('Detailed view follows the newest unready subscription after rapid filter a
   })
   created.call(instance)
   rendered()
+  assert.equal(selectors.length, 0, 'must not capture an empty project scope before initial sync')
+  projectsReady.set(true)
+  flush()
+  assert.equal(selectors.length, 1)
   assert.equal(instance.request.phase.get(), 'loading')
   instance.data.period.set('currentMonth')
   flush()

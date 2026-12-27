@@ -529,6 +529,8 @@ while :; do
 
 Titra maintenance-r7 console - ${RELEASE_ID}
   Use target v7 for the bundled candidate. Rollback restores the predeployment database.
+  Each release needs its own image receipts. Run 3 then 4 even for existing images.
+  Check 1 for "v7 candidate loaded: yes" before 7 or 8.
   1) Status
   2) Verify and install staged r7 package
   3) Preview loading pinned predecessor, candidate, and MongoDB images

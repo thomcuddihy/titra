@@ -42,7 +42,7 @@ for (const view of ['detailed', 'daily', 'total', 'working']) {
       assert.equal(f.requested.length, 0)
       assert.deepEqual(f.saved[0].data, [['header'], ['current']])
       assert.equal(f.saved[0].fileName, `export.${format}`)
-      assert.deepEqual(f.marked, view === 'detailed' ? [['current']] : [])
+      assert.deepEqual(f.marked, [])
     })
     test(`${view} ${format} all matching pages do not reuse displayed page size or mutate displayed rows`, async () => {
       const f = fixture(view)
@@ -50,6 +50,7 @@ for (const view of ['detailed', 'daily', 'total', 'working']) {
       assert.equal(await f.controller.run(format), true)
       assert.deepEqual(f.requested.map(({ page, limit }) => [page, limit]), [[1, 500], [2, 500]])
       assert.ok(f.requested.every((query) => query.view === view))
+      assert.deepEqual(f.marked, [])
       assert.equal(f.saved[0].data.length, 502)
       assert.equal(f.saved[0].fileName, `export_all.${format}`)
       assert.equal(f.rows.length, 1)
@@ -143,6 +144,7 @@ test('both serializers reject instructions/objects/nonfinite cells before any do
 
 test('marking failure is distinguished from download failure and does not automatically retry', async () => {
   const f = fixture('detailed', { markExported() { throw new Error('permission changed') } })
+  f.controller.updateStatus.set(true)
   assert.equal(await f.controller.run('csv'), false)
   assert.equal(f.saved.length, 1)
   assert.equal(f.controller.completed.get(), 1)
@@ -157,6 +159,7 @@ test('marking exact snapshot IDs uses chunks at most 1000 and ignores later filt
     snapshot: () => ({ view: 'detailed', rows: entries, query: {}, fileName: 'export', sheetName: 'Sheet' }),
     markExported: async (ids) => { marked.push(ids); f.changeFilters() },
   })
+  f.controller.updateStatus.set(true)
   assert.equal(await f.controller.run('csv'), true)
   assert.deepEqual(marked.map((ids) => ids.length), [1000, 1])
   assert.ok(!marked.flat().includes('billed'))

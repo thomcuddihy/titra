@@ -65,6 +65,7 @@ function harness(view = 'detailed') {
   return {
     controller, template, project, resource, user, settings, entry, writes, requests, marked, periods,
     helpers,
+    setMark(checked) { events['change .js-export-update-status']({ currentTarget: { checked } }, { data: { controller } }) },
     reply: () => pageReply(null, { rows: [structuredClone(entry)], keys: [entry._id], totalEntries: 1, page: 1 }),
     choose(scope) { events['click .js-export-scope']({ preventDefault() {}, currentTarget: { dataset: { scope } } }, { data: { controller } }) },
   }
@@ -94,7 +95,10 @@ test('export scope controls are accessible buttons, default current, and cannot 
 test('browser adapter freezes labels/metadata/settings/period before paged fetch without changing displayed query', async () => {
   const f = harness()
   f.choose('all')
+  f.setMark(true)
   const pending = f.controller.run('xlsx')
+  f.setMark(false)
+  assert.equal(f.helpers.updateStatus(), true)
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(f.periods, ['currentMonth'])
   assert.equal(f.requests[0].query.period, 'custom')
@@ -119,9 +123,24 @@ test('browser adapter freezes labels/metadata/settings/period before paged fetch
 
 test('current Detailed CSV preserves existing filename and marks only the exact downloaded rows', async () => {
   const f = harness()
+  assert.equal(f.helpers.updateStatus(), false)
+  f.setMark(true)
   assert.equal(await f.controller.run('csv'), true)
   assert.equal(f.requests.length, 0)
   assert.equal(f.writes[0].fileName, 'titra_export_20260922-1010_all_resources.csv')
   assert.match(await f.writes[0].blob.text(), /Original project/)
   assert.deepEqual(f.marked, [['current']])
+})
+
+test('the Detailed export defaults to leaving billing statuses alone for both scopes', async () => {
+  const f = harness()
+  assert.equal(f.helpers.updateStatus(), false)
+  assert.equal(await f.controller.run('csv'), true)
+  f.choose('all')
+  const pending = f.controller.run('xlsx')
+  await new Promise(resolve => setImmediate(resolve))
+  f.reply()
+  assert.equal(await pending, true)
+  assert.equal(f.writes.length, 2)
+  assert.deepEqual(f.marked, [])
 })

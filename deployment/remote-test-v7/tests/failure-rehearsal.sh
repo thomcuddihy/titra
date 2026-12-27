@@ -80,6 +80,14 @@ done
 
   fixture=$(mktemp -d)
   trap 'rm -rf -- "$fixture"' EXIT
+  # A missing receipt must give recovery steps. A symlink must still
+  # take the original unsafe-file rejection path, even if dangling.
+  target_loaded_state() { printf '%s/receipt.env\n' "$fixture"; }
+  if message=$(validate_loaded_target_state v7 2>&1); then exit 1; fi
+  [[ $message == *'option 3'*'then 4'*'Confirm with 1'* ]]
+  ln -s missing "$fixture/receipt.env"
+  if message=$(validate_loaded_target_state v7 2>&1); then exit 1; fi
+  [[ $message == *'non-symlink regular file'* ]]
   manifest_value() {
     case $2 in
       oauth_secret_key) printf 'AAAAAAAAAAAAAAAAAAAAAA==\n' ;;
