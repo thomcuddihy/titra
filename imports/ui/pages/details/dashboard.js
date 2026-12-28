@@ -101,7 +101,7 @@ Template.dashboard.onCreated(function dashboardCreated() {
       handle = this.subscribe('dashboardPublicMeta', dashboardIdentifier);
       if (handle.ready()) {
         const dashboard_check = Dashboards.findOne()
-        if (!dashboard_check.exists) {
+        if (!dashboard_check?.exists) {
           FlowRouter.go('/404');
         } else {
           this.hasPassword.set(dashboard_check.hasPassword);
@@ -120,7 +120,7 @@ Template.dashboard.onCreated(function dashboardCreated() {
           }
           // Done subscription, fetch timecards and project name
           const dashboard = Dashboards.findOne({projectId: {$exists: true }});
-          if (handleDetails && handleDetails.ready()) {
+          if (handleDetails && handleDetails.ready() && dashboard) {
             this.subscribe('dashboardProjectName', {
               dashboardId: dashboard._id,
               password: this.password.get() || '',

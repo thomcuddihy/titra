@@ -228,7 +228,8 @@ Meteor.publish('projectUsers', async function projectUsers({ projectId }) {
  * @param {Array} userIds - The list of user IDs.
  * @returns {Array} - The list of users that are part of the project team.
  */
-Meteor.publish('projectTeam', async function projectTeam({ userIds }) {
+Meteor.publish('projectTeam', async function projectTeam({ projectId, userIds }) {
+  check(projectId, String)
   check(userIds, [String])
   await checkAuthentication(this)
   acquireUserAudiencePublicationSlot(this)
@@ -259,6 +260,7 @@ Meteor.publish('projectTeam', async function projectTeam({ userIds }) {
     if (userHandle) userHandle.stop()
   })
   projectHandle = await Projects.find({
+    _id: projectId,
     $or: [{ userId: this.userId }, { admins: this.userId }, { team: this.userId }],
   }, {
     fields: projectAudienceFields,

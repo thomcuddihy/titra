@@ -18,7 +18,7 @@ import {
   createPublicationReconciler,
   createRestartableDocumentObserver,
 } from '../../../utils/reactivePublication.js'
-import { PUBLIC_TIMECARD_FIELDS } from '../../timecards/server/publicationPrivacy.js'
+import { authorizedShareContext, observeShareAuthorization, sharedTimecardFields } from './sharePolicy.js'
 import {
   DASHBOARD_OBSERVER_FIELDS,
   MAX_PRIVATE_DASHBOARD_PROJECTS,
@@ -356,6 +356,9 @@ Meteor.publish('dashboardTimecardsById', async function dashboardTimecardsById(_
     throw new Meteor.Error('Wrong password', 'inserted password is not correct')
   }
   acquirePublicDashboardSubscriptionSlot(this, _id)
+  const access = await authorizedShareContext(initialDashboard)
+  if (!access) return this.ready()
+  if (!await observeShareAuthorization(this, initialDashboard, access)) return undefined
 
   const dashboards = new Map()
   const expectedPassword = initialDashboard.password
@@ -377,7 +380,7 @@ Meteor.publish('dashboardTimecardsById', async function dashboardTimecardsById(_
   }
   const timecardObserver = createRestartableDocumentObserver({
     cursorForScope: (selector) => (selector ? Timecards.find(selector, {
-      fields: PUBLIC_TIMECARD_FIELDS,
+      fields: sharedTimecardFields,
       sort: { date: 1, _id: 1 },
       limit: MAX_PUBLIC_DASHBOARD_TIMECARDS + 1,
     }) : null),
@@ -471,11 +474,16 @@ Meteor.publish('dashboardPublicMeta', async function dashboardPublicMeta(_id) {
   const resolved = byId || await Dashboards.findOneAsync({ slug: _id }, {
     fields: { _id: 1 },
   })
-  if (!resolved) {
+  const share = resolved && await Dashboards.findOneAsync({ _id: resolved._id }, {
+    fields: DASHBOARD_OBSERVER_FIELDS,
+  })
+  const access = await authorizedShareContext(share)
+  if (!access || !dashboardMayStreamTimecards(share)) {
     this.added('dashboards', _id, { exists: false, hasPassword: false })
     return this.ready()
   }
   acquirePublicDashboardSubscriptionSlot(this, resolved._id)
+  if (!await observeShareAuthorization(this, share, access)) return undefined
   const dashboards = new Map()
   const reconciler = publicationReconciler(this, 'dashboards')
   let initialized = false
@@ -522,6 +530,9 @@ Meteor.publish('dashboardDetailsById', async function dashboardDetailsById(_id, 
     throw new Meteor.Error('Wrong password', 'inserted password is not correct')
   }
   acquirePublicDashboardSubscriptionSlot(this, _id)
+  const access = await authorizedShareContext(initialDashboard)
+  if (!access) return this.ready()
+  if (!await observeShareAuthorization(this, initialDashboard, access)) return undefined
   const dashboards = new Map()
   const expectedPassword = initialDashboard.password
   const reconciler = publicationReconciler(this, 'dashboards')

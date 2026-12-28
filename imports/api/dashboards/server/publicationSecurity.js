@@ -17,7 +17,7 @@ const DASHBOARD_PUBLIC_FIELDS = Object.freeze({
 const DASHBOARD_OBSERVER_FIELDS = Object.freeze({
   ...DASHBOARD_PUBLIC_FIELDS,
   password: 1,
-  allProjectsAuthorized: 1,
+  sharedBy: 1,
 })
 
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000

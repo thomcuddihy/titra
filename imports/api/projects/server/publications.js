@@ -1,3 +1,5 @@
+import { authorizedShareContext, observeShareAuthorization } from '../../dashboards/server/sharePolicy.js'
+import { DASHBOARD_OBSERVER_FIELDS } from '../../dashboards/server/publicationSecurity.js'
 import dayjs from 'dayjs'
 import utc from 'dayjs/plugin/utc'
 import { check, Match } from 'meteor/check'
@@ -299,11 +301,8 @@ Meteor.publish('publicProjectName', async function publicProjectName(_id) {
   const publicDisabled = await currentPublicProjectsDisabled()
   await stopPublicationOnPublicAccessDisable(this, publicDisabled)
   const selector = { _id }
-  if (this.userId) {
-    await checkAuthentication(this)
-    selector.$or = projectAudienceClauses(this.userId, publicDisabled)
-  } else if (publicDisabled) return this.ready()
-  else selector.public = true
+  await checkAuthentication(this)
+  selector.$or = projectAudienceClauses(this.userId, publicDisabled)
   const initialProject = await Projects.findOneAsync(selector, { fields: { _id: 1 } })
   if (!initialProject) return this.ready()
   acquirePublicProjectMetadataSlot(this, `project:${_id}`)
@@ -329,13 +328,16 @@ Meteor.publish('dashboardProjectName', async function dashboardProjectName({ das
   ).value
   if ((password || '').length > 256) return this.ready()
   const initialDashboard = await Dashboards.findOneAsync({ _id: dashboardId }, {
-    fields: { projectId: 1, password: 1 },
+    fields: DASHBOARD_OBSERVER_FIELDS,
   })
   const initialPasswordMatches = initialDashboard && await dashboardPasswordAllowsAsync(
     initialDashboard, password, bcrypt.compare,
   )
   if (!initialDashboard || !initialPasswordMatches) return this.ready()
   acquirePublicProjectMetadataSlot(this, `dashboard:${dashboardId}`)
+  const access = await authorizedShareContext(initialDashboard)
+  if (!access) return this.ready()
+  if (!await observeShareAuthorization(this, initialDashboard, access)) return undefined
   const dashboards = new Map()
   const expectedPassword = initialDashboard.password
   const projects = new Map()
