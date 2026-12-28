@@ -300,9 +300,12 @@ Meteor.publish('publicProjectName', async function publicProjectName(_id) {
   _id = normalizeResourceScope(_id, 'Project', { allowAll: false }).value
   const publicDisabled = await currentPublicProjectsDisabled()
   await stopPublicationOnPublicAccessDisable(this, publicDisabled)
-  const selector = { _id }
   await checkAuthentication(this)
-  selector.$or = projectAudienceClauses(this.userId, publicDisabled)
+  const selector = { _id }
+  const ownBooking = await Timecards.findOneAsync({ projectId: _id, userId: this.userId }, {
+    fields: { _id: 1 },
+  })
+  if (!ownBooking) selector.$or = projectAudienceClauses(this.userId, publicDisabled)
   const initialProject = await Projects.findOneAsync(selector, { fields: { _id: 1 } })
   if (!initialProject) return this.ready()
   acquirePublicProjectMetadataSlot(this, `project:${_id}`)

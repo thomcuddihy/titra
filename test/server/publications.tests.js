@@ -286,6 +286,15 @@ describe('Meteor publications (server)', function () {
     assert.deepEqual(missing.messages, [['added', 'dashboards', 'nonexistent-fixture', { exists: false, hasPassword: false }]])
   })
 
+  it('keeps historic links offline pending explicit review', async function () {
+    const id = await insert(Dashboards, { projectId: project, createdBy: owner, timePeriod: 'currentMonth' })
+    assert.equal((await publish('dashboardPublicMeta', null, id)).rows[0].exists, false)
+    assert.deepEqual((await publish('dashboardDetailsById', null, id)).rows, [])
+    assert.deepEqual((await publish('dashboardProjectName', null, { dashboardId: id })).rows, [])
+    assert.deepEqual((await publish('dashboardTimecardsById', null, id)).rows, [])
+    assert.equal((await publish('allDashboardsDetails', admin)).rows[0]._id, id)
+  })
+
   it('returns an open dashboard’s timecards within its configured period', async function () {
     const id = await insert(Dashboards, {
       projectId: project, sharedBy: owner, timePeriod: 'custom', startDate: day.toISOString(), endDate: day.toISOString(),

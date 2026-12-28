@@ -305,7 +305,7 @@ test('projectTeam and dashboardUser remove previously published names on team re
   collections.users.replace({ _id: 'resource2', profile: { name: 'Resource' } })
   const teamContext = context('caller2')
   const dashboardContext = context('caller2')
-  await publications.get('projectTeam').call(teamContext, { userIds: ['resource2'] })
+  await publications.get('projectTeam').call(teamContext, { projectId: 'p2', userIds: ['resource2'] })
   // Model a real Mongo observer whose initial callbacks arrive before its
   // observeChangesAsync promise resolves. dashboardUser must not announce
   // ready until that pending snapshot has been committed and reconciled.
