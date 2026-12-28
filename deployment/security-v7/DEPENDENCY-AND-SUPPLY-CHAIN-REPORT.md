@@ -12,13 +12,13 @@ Known vulnerable runtime versions found during the prior inventory were remediat
 | --- | ---: | ---: | --- |
 | `nodemailer` | 8.0.3 | 9.1.1 | Deterministic Meteor email dependency overlay |
 | `openpgp` | 5.11.1 | 6.3.1 | Integrity-locked transitive override, with real PGP/MIME encrypt/decrypt compatibility test |
-| `qs` | 6.13.x / 6.14.x / 6.15.x | 6.16.0 | Exact direct pin, override, and deterministic replacement of Meteor packages' embedded copies |
+| `qs` | 6.13.x / 6.14.x / 6.15.x | 6.17.2 | Exact direct pin, override, and deterministic replacement of Meteor packages' embedded copies |
 | `tar` | 6.2.1 | 7.5.22 | Node-gyp 13.0.2 server-runtime overlay |
 | `tmp` | 0.2.3 | 0.2.7 | Exact direct pin and deterministic replacement of Meteor webapp's embedded copy |
 | `underscore` | 1.13.7 | 1.13.8 | Exact server-runtime pin |
 | `fast-uri` | 3.1.5 | 4.1.4 | Root transitive override |
 
-`meteor-node-stubs` 1.2.29 is the latest published release but its tarball still embeds `qs` 6.15.2. npm cannot override bundled dependencies. The reviewed build therefore pins `qs` 6.16.0 at the application root and deletes only this browser-build copy before Meteor builds; normal module resolution uses the pinned root copy. Meteor's server bundle encodes package-local module paths, so its obsolete package-local `qs` and `tmp` copies are replaced in place with byte-identical copies of the locked root versions. The lockfile records the upstream tarball contents, while the built image contains only the reviewed implementations.
+`meteor-node-stubs` 1.2.32 bundles the patched `qs` 6.16.1. The application pins 6.17.2 and enforces a minimum of 6.16.1 across all locks for GHSA-6pq8-jhm2-2vcw. Meteor's server bundle encodes package-local module paths, so its obsolete package-local `qs` and `tmp` copies are replaced in place with byte-identical copies of the locked root versions. The lockfile records the upstream tarball contents, while the built image contains only the reviewed implementations.
 
 The Docker build no longer executes a mutable remote installer. The original Meteor npm installer tarball is verified before extraction; its dependencies are then installed from a reviewed lock that substitutes `tar` 7.5.22 and `tmp` 0.2.7 before the installer is run. The application, Meteor installer, server-runtime, and email-runtime locks are fixed and integrity checked. Runtime installation uses `npm ci`; lifecycle scripts are disabled for the email-only overlay. The final image runs as the unprivileged `node` user.
 

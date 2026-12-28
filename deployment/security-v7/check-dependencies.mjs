@@ -14,7 +14,7 @@ const floors = new Map([
   ['nanoid', '6.0.1'],
   ['nodemailer', '9.0.1'],
   ['postcss', '8.5.27'],
-  ['qs', '6.16.0'],
+  ['qs', '6.16.1'],
   ['svgo', '4.1.0'],
   ['tar', '7.5.22'],
   ['tmp', '0.2.7'],
@@ -64,8 +64,8 @@ for (const file of files) {
 }
 
 const packageManifest = JSON.parse(await readFile('package.json', 'utf8'))
-assert.equal(packageManifest.dependencies.qs, '6.16.0')
-assert.equal(packageManifest.overrides.qs, '6.16.0')
+assert.equal(packageManifest.dependencies.qs, '6.17.2')
+assert.equal(packageManifest.overrides.qs, '6.17.2')
 assert.equal(packageManifest.overrides['fast-uri'], '4.1.4')
 assert.equal(packageManifest.dependencies.tmp, '0.2.7')
 assert.equal(packageManifest.overrides.tmp, '0.2.7')

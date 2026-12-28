@@ -1,12 +1,11 @@
 import { cp, readdir, readFile, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
-// meteor-node-stubs 1.2.29 embeds qs 6.15.2 inside its published tarball, so
-// npm overrides cannot replace it. qs is also pinned as a direct application
-// dependency; removing the embedded copy makes the stub resolve the reviewed
-// top-level 6.16.0 implementation through normal Node resolution.
+// Meteor packages may embed older dependencies that ignore root overrides.
+// Replace vulnerable server copies at their original module paths.
+// Root qs is pinned at 6.17.2.
 const floors = new Map([
-  ['qs', '6.16.0'],
+  ['qs', '6.17.2'],
   ['tmp', '0.2.7'],
 ])
 

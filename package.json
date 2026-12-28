@@ -44,7 +44,7 @@
     "temporal-polyfill": "^1.0.8",
     "tiny-date-picker": "^3.2.8",
     "write-excel-file": "^4.1.1",
-    "qs": "6.16.0",
+    "qs": "6.17.2",
     "tmp": "0.2.7"
   },
   "devDependencies": {
@@ -88,7 +88,7 @@
     }
   },
   "overrides": {
-    "qs": "6.16.0",
+    "qs": "6.17.2",
     "tmp": "0.2.7",
     "fast-uri": "4.1.4"
   }
