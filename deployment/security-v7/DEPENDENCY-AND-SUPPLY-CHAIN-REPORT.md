@@ -1,10 +1,12 @@
 # Titra v7 dependency and supply-chain review
 
-Review date: 2026-09-03
+Dependency review updated 2026-12-28 for the v1.3.1 candidate.
 
 ## Outcome
 
-The v7 build uses Node.js 24.20.0 LTS and MongoDB 7.0.40, both pinned by immutable multi-platform image digest. MongoDB remains on the supported 7.0 release line to avoid an unrequested database-major migration. Meteor remains on the repository's tested 3.5.1 release.
+The v1.3.1 build uses Meteor 3.6 and Node.js 26.15.1. The Docker recipe pins Node.js and MongoDB 7.0.40 by digest. The application upgrade does not replace the production database.
+
+The application lock and the separate Meteor installer, server and email shrinkwraps passed npm audit on the review date. The optional Rsdoctor development visualizer was removed because its dependency chain required an affected version of domutils. Production Rspack builds do not enable this visualizer. This audit covers npm package advisories, not the base operating system or external services.
 
 Known vulnerable runtime versions found during the prior inventory were remediated as follows:
 
