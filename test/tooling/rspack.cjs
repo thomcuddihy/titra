@@ -5,16 +5,13 @@ const appRoot = path.resolve(__dirname, '../..')
 
 module.exports = (config) => ({
   ...config,
-  // Meteor discovers *.test.mjs and *.test.cjs as well. Those files run under node --test
-  // and read source files directly, so keep them out of the Meteor bundle.
-  plugins: [
-    ...(config.plugins || []),
-    new (require('@rspack/core').IgnorePlugin)({ resourceRegExp: /\.test\.[mc]js$/ }),
-  ],
   externals: { nock: 'commonjs nock' },
   module: {
     ...config.module,
     rules: [
+      // Meteor's eager context still loads each discovered module ID. Supply
+      // empty modules for Node-only tests so every ID remains resolvable.
+      { test: /\.test\.[mc]js$/, loader: 'ignore-loader' },
       ...(process.env.TITRA_COVERAGE_RAW ? [{
         test: resource => isServerApiSource(path.relative(appRoot, resource)),
         enforce: 'pre',
