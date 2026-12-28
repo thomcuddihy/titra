@@ -5,7 +5,8 @@ import vm from 'node:vm'
 import { collectExportPages } from '../../../../utils/exportCollection.js'
 import { normalizeExportPageInput } from '../../../../api/timecards/server/exportPolicy.js'
 
-function harness(callAsync) {
+function harness(callAsync, route = {}, cards = []) {
+  let events
   let created
   let rendered
   const charts = []
@@ -28,14 +29,17 @@ function harness(callAsync) {
     Dashboards: { findOne() {} }, getUserSetting: () => 2, getGlobalSetting: () => 'YYYY-MM-DD',
     emojify: async value => value, randomColor: () => [], waitForElement: async () => ({}),
     $: () => ({ text: value => ({ html: () => value }) }),
-    ReactiveVar, collectExportPages, FlowRouter: { getParam() {} },
+    ReactiveVar, collectExportPages, t: key => key, FlowRouter: { getParam: () => route.id },
+    Timecards: { find: ({ date }) => ({ fetch: () => cards.filter(card => (
+      (!date?.$gte || card.date >= date.$gte) && (!date?.$lt || card.date < date.$lt)
+    )) }) },
     timeInUserUnit: value => value.toFixed(2), Meteor: { callAsync, user: () => ({}) }, dayjs: { extend() {}, utc: value => ({ format: () => String(value) }) }, utc: {}, customParseFormat: {},
     Template: { instance: () => instance, dashboard: {
-      onCreated(fn) { created = fn }, helpers(obj) { helpers = obj }, events() {}, onRendered(fn) { rendered = fn }, onDestroyed() {},
+      onCreated(fn) { created = fn }, helpers(obj) { helpers = obj }, events(obj) { events = obj }, onRendered(fn) { rendered = fn }, onDestroyed() {},
     } },
   })
   created.call(instance)
-  return { instance, helpers, rendered, charts }
+  return { instance, helpers, rendered, charts, events }
 }
 
 test('Charts uses authorized pages across the 500 row boundary and sorts by date', async () => {
@@ -80,4 +84,26 @@ test('Charts discards obsolete replies and reports failed reads separately from 
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(helpers.chartError(), true)
   assert.equal(helpers.timecards(), false)
+})
+
+test('visitor filters include late entries, reject reversed dates and reset per share', () => {
+  const route = { id: 'alpha' }
+  const cards = ['2026-10-31T23:59:59.999Z', '2026-11-01T00:00Z'].map(date => ({ date: new Date(date) }))
+  const { instance, helpers, events } = harness(assert.fail, route, cards)
+  const start = { valueAsDate: new Date('2026-10-31') }
+  let invalid = false
+  const end = { valueAsDate: new Date('2026-10-31'), setCustomValidity() {}, reportValidity() { invalid = true } }
+  instance.find = selector => selector.endsWith('start') ? start : end
+  const apply = () => events['submit .js-dashboard-date-range']({ preventDefault() {} }, instance)
+  apply()
+  assert.deepEqual(helpers.timecards(), cards.slice(0, 1))
+  route.id = 'beta'
+  assert.deepEqual(helpers.timecards(), cards)
+  route.id = 'alpha'
+  events['reset .js-dashboard-date-range']({}, instance)
+  assert.deepEqual(helpers.timecards(), cards)
+  end.valueAsDate = new Date('2026-10-29')
+  apply()
+  assert.ok(invalid)
+  assert.deepEqual(helpers.timecards(), cards)
 })
