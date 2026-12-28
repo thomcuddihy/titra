@@ -1,3 +1,4 @@
+import getCustomReportDates from '../../../../utils/reportdates.js'
 import dayjs from 'dayjs'
 import utc from 'dayjs/plugin/utc'
 import { FlowRouter } from 'meteor/ostrio:flow-router-extra'
@@ -13,7 +14,6 @@ import { createExportForTemplate } from './exportControls.js'
 import { i18nReady, t } from '../../../../utils/i18n.js'
 import {
   numberWithUserPrecision,
-  getUserSetting,
   getUserTimeUnitVerbose,
   addToolTipToTableCell,
   totalHoursForPeriodMapper,
@@ -54,10 +54,7 @@ Template.periodtimetable.onCreated(function periodtimetableCreated() {
         page: normalizePageParameter(FlowRouter.getQueryParam('page')),
       }
       if (this.data?.period.get() === 'custom') {
-        methodParameters.dates = {
-          startDate: getUserSetting('customStartDate') ? getUserSetting('customStartDate') : dayjs.utc().startOf('month').toDate(),
-          endDate: getUserSetting('customEndDate') ? getUserSetting('customEndDate') : dayjs.utc().toDate(),
-        }
+        methodParameters.dates = getCustomReportDates()
       }
       this.exportQuery = methodParameters
       Meteor.call('getTotalHoursForPeriod', methodParameters, (error, result) => {

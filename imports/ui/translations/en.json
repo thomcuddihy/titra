@@ -152,7 +152,9 @@
       "hoursExample": "8, 4.5",
       "title": "Import CSV Data",
       "chooseFile": "Choose File",
-      "removeFile.title": "Remove File",
+      "removeFile": {
+        "title": "Remove file"
+      },
       "parsing": "Parsing...",
       "parseCSV": "Parse CSV",
       "previewData": "CSV Data - Preview",
@@ -501,6 +503,9 @@
     "timecard_migration_locked": "Time-entry changes are temporarily paused while an administrator migrates legacy dates. Please try again when the migration has finished."
   },
   "login": {
+    "ldap_authentication_failed": "LDAP sign-in failed. Check your credentials.",
+    "ldap_account_conflict": "A matching titra account already exists. Contact your administrator.",
+    "ldap_missing_email": "No email address is available to create your account. Contact your administrator.",
     "400": "Login failed, please try again.",
     "403": "Login failed, please check your credentials.",
     "password": "Password",
@@ -587,8 +592,8 @@
     "webhook_verification": "Webhook Verification",
     "webhook_verification_interfaces": "Webhook verification interfaces",
     "create_edit_webhook_verification": "Create or edit webhook verification interface",
-    "allowed_domains": "Allowed domains",
-    "allowed_domains_hint": "Comma-separated list of domains allowed to send webhooks (e.g. api.stripe.com, webhook.example.com)",
+    "allowed_domains": "Sender labels (legacy)",
+    "allowed_domains_hint": "Optional legacy labels. These do not authenticate webhook requests.",
     "webhook_process_data": "Webhook processing script",
     "webhook_processdata_hint": "Legacy scripts are disabled by secure webhook interfaces.",
     "confirm_delete": "Are you sure you want to delete this item?",

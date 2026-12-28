@@ -1,3 +1,4 @@
+import getCustomReportDates from '../../../utils/reportdates.js'
 import { FlowRouter } from 'meteor/ostrio:flow-router-extra'
 import dayjs from 'dayjs'
 import utc from 'dayjs/plugin/utc'
@@ -18,9 +19,17 @@ import {
 import { collectExportPages } from '../../../utils/exportCollection.js'
 import './dashboard.html'
 
+// Visitor input narrows the existing dashboard subscription; it never changes the
+// server's share or the owner’s configured date range.
+function visibleTimecards(instance) {
+  const filter = instance.visitorDateRange.get()
+  const date = filter?.dashboardId === FlowRouter.getParam('_id') ? filter?.date : null
+  return Timecards.find(date ? { date } : {}, { sort: { date: 1 } })
+}
+
 function dashboardRows(instance) {
   if (instance.internalCharts) return instance.chartRows.get()
-  return Timecards.find({}, { sort: { date: 1 } }).fetch()
+  return visibleTimecards(instance).fetch()
 }
 import Timecards from '../../../api/timecards/timecards'
 import Projects from '../../../api/projects/projects'
@@ -78,6 +87,7 @@ Template.dashboard.onCreated(function dashboardCreated() {
   this.isAuthenticated   = new ReactiveVar(null);
   this.password          = new ReactiveVar(null);
   this.totalHours        = new ReactiveVar(0)
+  this.visitorDateRange = new ReactiveVar(null)
   this.internalCharts = !FlowRouter.getParam('_id')
   this.chartRows = new ReactiveVar([])
   this.chartPhase = new ReactiveVar(this.internalCharts ? 'loading' : 'ready')
@@ -180,10 +190,7 @@ Template.dashboard.onCreated(function dashboardCreated() {
         period: this.data.period.get(),
       }
       if (query.period === 'custom') {
-        query.dates = {
-          startDate: getUserSetting('customStartDate') || dayjs.utc().startOf('month').toDate(),
-          endDate: getUserSetting('customEndDate') || dayjs.utc().toDate(),
-        }
+        query.dates = getCustomReportDates()
       }
       // Read bounded pages into a private snapshot. Never mix in documents
       // retained by another tab, or run the export status mutation.
@@ -278,18 +285,11 @@ Template.dashboard.onRendered(() => {
         })
       })
     } else {
-      if (templateInstance.linechart) {
-        waitForElement(templateInstance, '.js-linechart-container').then((linechartContainer) => {
-          templateInstance.linechart.destroy()
-          linechartContainer.innerHTML = ''
-        })
-      }
-      if (templateInstance.piechart) {
-        waitForElement(templateInstance, '.js-piechart-container').then((piechartContainer) => {
-          templateInstance.piechart.destroy()
-          piechartContainer.innerHTML = ''
-        })
-      }
+      templateInstance.totalHours.set(0)
+      templateInstance.linechart?.destroy()
+      templateInstance.piechart?.destroy()
+      templateInstance.linechart = null
+      templateInstance.piechart = null
     }
   })
 })
@@ -299,8 +299,7 @@ Template.dashboard.helpers({
   chartError: () => Template.instance().chartPhase.get() === 'error',
   timecards() {
     const instance = Template.instance()
-    if (!instance.internalCharts) return Timecards.findOne() ? Timecards.find() : false
-    const rows = instance.chartRows.get()
+    const rows = dashboardRows(instance)
     return rows.length ? rows : false
   },
   projectName: () => (Projects.findOne() ? Projects.findOne().name : false),
@@ -354,22 +353,39 @@ Template.dashboard.events({
   'click .js-chart-retry'(event, instance) {
     instance.chartRetry.set(instance.chartRetry.get() + 1)
   },
+  'input .js-dashboard-date-range input'(event, tpl) {
+    tpl.find('.js-dashboard-date-end').setCustomValidity('')
+  },
+  'submit .js-dashboard-date-range'(event, tpl) {
+    event.preventDefault()
+    const start = tpl.find('.js-dashboard-date-start').valueAsDate
+    const endInput = tpl.find('.js-dashboard-date-end')
+    const end = endInput.valueAsDate
+    if (start && end && start > end) {
+      endInput.setCustomValidity(t('overview.endDate') + ' ≥ ' + t('overview.startDate'))
+      endInput.reportValidity()
+      return
+    }
+
+    const date = {}
+    if (start) date.$gte = start
+    if (end) {
+      end.setUTCDate(end.getUTCDate() + 1)
+      date.$lt = end
+    }
+    tpl.visitorDateRange.set({ dashboardId: FlowRouter.getParam('_id'), date: (start || end) ? date : null })
+  },
+  'reset .js-dashboard-date-range'(event, tpl) {
+    tpl.find('.js-dashboard-date-end').setCustomValidity('')
+    tpl.visitorDateRange.set(null)
+  },
   'click #pwSubmit'(e, tpl) {
     const password = tpl.find('#pwInput').value.trim();
     tpl.password.set(password);
   }
 });
 
-Template.dashboard.onDestroyed(() => {
-  const templateInstance = Template.instance()
-  if (templateInstance.linechart) {
-    waitForElement(templateInstance, '.js-linechart-container').then(() => {
-      templateInstance.linechart.destroy()
-    })
-  }
-  if (templateInstance.piechart) {
-    waitForElement(templateInstance, '.js-piechart-container').then(() => {
-      templateInstance.piechart.destroy()
-    })
-  }
+Template.dashboard.onDestroyed(function dashboardDestroyed() {
+  this.linechart?.destroy()
+  this.piechart?.destroy()
 })

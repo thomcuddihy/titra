@@ -1,3 +1,4 @@
+import getCustomReportDates from '../../../../utils/reportdates.js'
 import dayjs from 'dayjs'
 import utc from 'dayjs/plugin/utc'
 import customParseFormat from 'dayjs/plugin/customParseFormat'
@@ -135,10 +136,7 @@ Template.detailtimetable.onCreated(function workingtimetableCreated() {
         filters: this.filters.get(),
       }
       if (this.data?.period.get() === 'custom') {
-        subscriptionParameters.dates = {
-          startDate: getUserSetting('customStartDate') || dayjs.utc().startOf('month').toDate(),
-          endDate: getUserSetting('customEndDate') || dayjs.utc().toDate(),
-        }
+        subscriptionParameters.dates = getCustomReportDates()
       }
       this.exportQuery = subscriptionParameters
       this.detailedEntriesPeriodCountHandle = this.subscribe('getDetailedTimeEntriesForPeriodCount', subscriptionParameters, { onStop })
@@ -510,10 +508,7 @@ Template.detailtimetable.events({
         timePeriod: $('#period').val(),
         userId: $('#resourceselect').val(),
         customer: $('#customerselect').val(),
-        dates: {
-          startDate: getUserSetting('customStartDate') ? getUserSetting('customStartDate') : dayjs.utc().startOf('month').toDate(),
-          endDate: getUserSetting('customEndDate') ? getUserSetting('customEndDate') : dayjs.utc().toDate(),
-        },
+        dates: getCustomReportDates(),
       }, (error, result) => {
         if (error) {
           showToast(t('notifications.export_failed', { error }))

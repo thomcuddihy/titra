@@ -170,7 +170,7 @@
       "errorsImportFailed": "Daten konnten nicht importiert werden.",
       "generalNoData": "Keine Daten zum Anzeigen.",
       "removeFile": {
-        "title": null
+        "title": "Datei entfernen"
       }
     }
   },
@@ -512,6 +512,9 @@
     "timecard_migration_locked": "Time-entry changes are temporarily paused while an administrator migrates legacy dates. Please try again when the migration has finished."
   },
   "login": {
+    "ldap_authentication_failed": "Die LDAP-Anmeldung ist fehlgeschlagen. Prüfe deine Anmeldedaten.",
+    "ldap_account_conflict": "Es gibt bereits ein passendes titra-Konto. Wende dich an deine Administration.",
+    "ldap_missing_email": "Ohne E-Mail-Adresse kann kein Konto erstellt werden. Wende dich an deine Administration.",
     "400": "Anmeldung fehlgeschlagen, bitte versuchen Sie es erneut.",
     "403": "Anmeldung fehlgeschlagen, bitte überprüfen Sie die Zugangsdaten.",
     "password": "Passwort",
@@ -599,8 +602,8 @@
     "webhook_verification": "Webhook-Verifizierung",
     "webhook_verification_interfaces": "Webhook-Verifizierungsschnittstellen",
     "create_edit_webhook_verification": "Webhook-Verifizierungsschnittstelle erstellen oder bearbeiten",
-    "allowed_domains": "Erlaubte Domains",
-    "allowed_domains_hint": "Kommagetrennte Liste der Domains, die Webhooks senden dürfen (z.B. api.stripe.com, webhook.example.com)",
+    "allowed_domains": "Absenderbezeichnungen (historisch)",
+    "allowed_domains_hint": "Optionale historische Bezeichnungen. Sie authentifizieren keine Webhook-Anfragen.",
     "webhook_process_data": "Webhook-Verarbeitungsskript",
     "webhook_processdata_hint": "Legacy-Skripte sind für sichere Webhook-Schnittstellen deaktiviert.",
     "confirm_delete": "Sind Sie sicher, dass Sie dieses Element löschen möchten?",

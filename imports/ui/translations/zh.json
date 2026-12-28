@@ -167,7 +167,7 @@
       "errorsImportFailed": "导入数据失败。",
       "generalNoData": "没有数据可以显示。",
       "removeFile": {
-        "title": null
+        "title": "移除文件"
       }
     },
     "gitlab_integration": "GitLab集成",
@@ -505,6 +505,9 @@
     "timecard_migration_locked": "Time-entry changes are temporarily paused while an administrator migrates legacy dates. Please try again when the migration has finished."
   },
   "login": {
+    "ldap_authentication_failed": "LDAP 登录失败。请检查登录凭据。",
+    "ldap_account_conflict": "匹配的 titra 账户已存在。请联系管理员。",
+    "ldap_missing_email": "缺少用于创建账户的电子邮件地址。请联系管理员。",
     "400": "登录失败，请重试",
     "403": "登录失败，请检查用户名或密码",
     "password": "密码",
@@ -587,8 +590,8 @@
     "webhook_verification": "Webhook验证",
     "webhook_verification_interfaces": "Webhook验证接口",
     "create_edit_webhook_verification": "创建或编辑Webhook验证接口",
-    "allowed_domains": "允许的域名",
-    "allowed_domains_hint": "允许发送webhook的域名列表，用逗号分隔（例如：api.stripe.com, webhook.example.com）",
+    "allowed_domains": "发送方标签（旧版）",
+    "allowed_domains_hint": "可选的旧版标签，不用于验证 Webhook 请求身份。",
     "webhook_process_data": "Webhook处理脚本",
     "webhook_processdata_hint": "安全 webhook 接口已禁用旧版脚本。",
     "confirm_delete": "您确定要删除此项目吗？",

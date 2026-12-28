@@ -170,7 +170,7 @@
       "errorsImportFailed": "Не удалось импортировать данные.",
       "generalNoData": "Нет данных для отображения.",
       "removeFile": {
-        "title": null
+        "title": "Удалить файл"
       }
     }
   },
@@ -505,6 +505,9 @@
     "timecard_migration_locked": "Time-entry changes are temporarily paused while an administrator migrates legacy dates. Please try again when the migration has finished."
   },
   "login": {
+    "ldap_authentication_failed": "Не удалось войти через LDAP. Проверьте учётные данные.",
+    "ldap_account_conflict": "Подходящая учётная запись titra уже существует. Обратитесь к администратору.",
+    "ldap_missing_email": "Для создания учётной записи нет адреса электронной почты. Обратитесь к администратору.",
     "400": "Ошибка входа, попробуйте еще раз.",
     "403": "Ошибка входа, проверьте ваши учетные данные.",
     "password": "Пароль",
@@ -591,8 +594,8 @@
     "webhook_verification": "Верификация Webhook",
     "webhook_verification_interfaces": "Интерфейсы верификации webhook",
     "create_edit_webhook_verification": "Создать или изменить интерфейс верификации webhook",
-    "allowed_domains": "Разрешенные домены",
-    "allowed_domains_hint": "Список доменов через запятую, которым разрешено отправлять webhooks (например: api.stripe.com, webhook.example.com)",
+    "allowed_domains": "Метки отправителей (устаревшие)",
+    "allowed_domains_hint": "Необязательные устаревшие метки. Они не аутентифицируют запросы вебхуков.",
     "webhook_process_data": "Скрипт обработки webhook",
     "webhook_processdata_hint": "Устаревшие скрипты отключены для защищённых webhook-интерфейсов.",
     "confirm_delete": "Вы уверены, что хотите удалить этот элемент?",
