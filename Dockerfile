@@ -67,6 +67,9 @@ RUN tar xzf bundle.tar.gz \
     && cp /app/email-runtime/package.json package.json \
     && cp /app/email-runtime/npm-shrinkwrap.json npm-shrinkwrap.json \
     && npm ci --omit=dev --ignore-scripts --prefer-offline --no-audit --no-fund \
+    && test -f node_modules/nodemailer/dist/cjs/nodemailer.js \
+    && test -f node_modules/nodemailer/dist/cjs/well-known/index.js \
+    && ln -s dist/cjs node_modules/nodemailer/lib \
     && node /app/remove-bundled-vulnerabilities.mjs \
       /app/bundle/programs/server/npm/node_modules/meteor \
       /app/bundle/programs/server/npm/node_modules \

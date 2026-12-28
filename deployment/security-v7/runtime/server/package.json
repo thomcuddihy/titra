@@ -9,6 +9,7 @@
     "@mapbox/node-pre-gyp": "2.0.3",
     "@meteorjs/reify": "0.25.4",
     "@types/semver": "7.5.8",
+    "cross-spawn": "7.1.2",
     "lru-cache": "6.0.0",
     "node-gyp": "13.0.2",
     "promise": "8.3.0",

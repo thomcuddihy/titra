@@ -6,6 +6,8 @@ import { resolve } from 'node:path'
 // Root qs is pinned at 6.17.2.
 const floors = new Map([
   ['qs', '6.17.2'],
+  ['semver', '7.8.6'],
+  ['cross-spawn', '7.1.2'],
   ['tmp', '0.2.7'],
 ])
 
@@ -30,7 +32,15 @@ async function removeKnownVulnerablePackages(root, replacementRoot) {
     if (floor && compareVersions(metadata.version || '0', floor) < 0) {
       await rm(directory, { recursive: true, force: true })
       if (replacementRoot) {
-        await cp(resolve(replacementRoot, metadata.name), directory, { recursive: true })
+        // These two pins live in the server root, outside Meteor's npm tree.
+        const root = ['semver', 'cross-spawn'].includes(metadata.name)
+          ? resolve(replacementRoot, '../../node_modules') : replacementRoot
+        const source = resolve(root, metadata.name)
+        const pinned = JSON.parse(await readFile(resolve(source, 'package.json'), 'utf8'))
+        if (pinned.name !== metadata.name || compareVersions(pinned.version, floor) < 0) {
+          throw new Error('Invalid runtime replacement for ' + metadata.name)
+        }
+        await cp(source, directory, { recursive: true })
       }
       return
     }
