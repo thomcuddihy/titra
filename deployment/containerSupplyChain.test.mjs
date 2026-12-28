@@ -52,7 +52,7 @@ test('Meteor installer metadata matches the pinned bootstrap release and hardene
   assert.equal(lock.version, manifest.version)
   assert.equal(lock.packages[''].version, manifest.version)
   assert.deepEqual(lock.packages[''].dependencies, manifest.dependencies)
-  assert.equal(manifest.dependencies.tar, '7.5.22')
+  assert.equal(manifest.dependencies.tar, '8.2.3')
   assert.equal(manifest.dependencies.tmp, '0.2.7')
 })
 
@@ -115,7 +115,7 @@ test('Meteor email runtime has a versioned integrity-pinned overlay', async () =
     text('deployment/security-v7/runtime/email/npm-shrinkwrap.json').then(JSON.parse),
   ])
   assert.equal(manifest.name, 'meteor-email-runtime')
-  assert.equal(manifest.version, '9.1.1')
+  assert.equal(manifest.version, '11.4.1')
   assert.equal(lock.name, manifest.name)
   assert.equal(lock.version, manifest.version)
   assert.equal(lock.packages?.['']?.name, manifest.name)

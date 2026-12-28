@@ -1,15 +1,15 @@
 {
   "name": "meteor-email-runtime",
-  "version": "9.1.1",
+  "version": "11.4.1",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
       "name": "meteor-email-runtime",
-      "version": "9.1.1",
+      "version": "11.4.1",
       "dependencies": {
         "@types/nodemailer": "7.0.9",
-        "nodemailer": "9.1.1",
+        "nodemailer": "11.4.1",
         "nodemailer-openpgp": "2.2.1",
         "stream-buffers": "3.0.3"
       }
@@ -33,12 +33,12 @@
       }
     },
     "node_modules/nodemailer": {
-      "version": "9.1.1",
-      "resolved": "https://registry.npmjs.org/nodemailer/-/nodemailer-9.1.1.tgz",
-      "integrity": "sha512-izw9mVKFix6YSnC9eLgV6g1opl9DUlRio9ZNcq+Wu9Ujn2UwF+8Nl0B8nz22kEC+CTZCvinkxwJ0DeFbb6NwcQ==",
+      "version": "11.4.1",
+      "resolved": "https://registry.npmjs.org/nodemailer/-/nodemailer-11.4.1.tgz",
+      "integrity": "sha512-Vfj6SpGMgdMBoWm9YD3Z90aNNc8Aln5fUYFeaBebKzcAsgTJ1oBqqW/QqtQOHVbBlyMkl+6W/1ms2B7tz7K+zg==",
       "license": "MIT-0",
       "engines": {
-        "node": ">=6.0.0"
+        "node": ">=20.0.0"
       }
     },
     "node_modules/nodemailer-openpgp": {

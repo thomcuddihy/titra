@@ -12,11 +12,11 @@ const floors = new Map([
   ['browserslist', '4.28.8'],
   ['fast-uri', '4.1.4'],
   ['nanoid', '6.0.1'],
-  ['nodemailer', '9.0.1'],
+  ['nodemailer', '11.4.1'],
   ['postcss', '8.5.27'],
   ['qs', '6.16.1'],
   ['svgo', '4.1.0'],
-  ['tar', '7.5.22'],
+  ['tar', '8.2.3'],
   ['tmp', '0.2.7'],
   ['underscore', '1.13.8'],
 ])

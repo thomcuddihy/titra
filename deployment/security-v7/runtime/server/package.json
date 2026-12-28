@@ -12,7 +12,7 @@
     "lru-cache": "6.0.0",
     "node-gyp": "13.0.2",
     "promise": "8.3.0",
-    "semver": "7.6.3",
+    "semver": "7.8.6",
     "source-map-support": "https://github.com/meteor/node-source-map-support/tarball/81bce1f99625e62af73338f63afcf2b44c6cfa5e",
     "underscore": "1.13.8"
   },
@@ -21,5 +21,8 @@
     "chalk": "4.1.2",
     "multipipe": "2.0.1",
     "split2": "3.2.2"
+  },
+  "overrides": {
+    "tar": "8.2.3"
   }
 }
