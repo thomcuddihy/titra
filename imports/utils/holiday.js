@@ -1,6 +1,6 @@
 async function getHolidayCountries() {
   return new Promise((resolve, reject) => {
-    Meteor.call('getHolidayCountries', undefined, (error, result) => {
+    Meteor.call('getHolidayCountries', {}, (error, result) => {
       if (error) {
         reject(error)
       }
@@ -34,15 +34,15 @@ async function getHolidayRegions(country, state) {
   })
 }
 
-async function getHolidays() {
-  return new Promise((resolve, reject) => {
-    Meteor.call('getHolidays', undefined, (error, result) => {
-      if (error) {
-        reject(error)
-      }
-      resolve(result)
-    })
-  })
+async function getHolidays(year) {
+  try {
+    const result = await Meteor.callAsync('getHolidays', year == null ? {} : { year })
+    return Array.isArray(result) ? result : []
+  } catch {
+    // Holidays are optional decorations in Day, Week and Month views.
+    console.warn('Holiday data unavailable. Showing time entries without holidays.')
+    return []
+  }
 }
 
 function checkHoliday(holidays, date) {

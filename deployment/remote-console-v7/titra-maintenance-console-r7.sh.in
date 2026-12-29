@@ -23,7 +23,7 @@ readonly BUNDLE="${INCOMING_DIR}/titra-r7-release-bundle.tar"
 readonly BUNDLE_SIDECAR="${BUNDLE}.sha256"
 readonly INSTALL_ROOT='__V7_INSTALL_ROOT__'
 readonly STATE_ROOT='__V7_STATE_ROOT__'
-readonly QUARANTINE_ROOT="${STATE_ROOT}/incoming-r7"
+readonly QUARANTINE_ROOT="__V7_CONSOLE_INSTALL_DIR__/incoming-r7"
 readonly AUDIT_ROOT="${STATE_ROOT}/logs-v7/interactive-console"
 readonly EXPECTED_HOST_FQDN='__V7_EXPECTED_HOST_FQDN__'
 readonly CONSOLE_INSTALL_DIR='__V7_CONSOLE_INSTALL_DIR__'
@@ -122,7 +122,7 @@ flock --exclusive --nonblock 9 || {
 state_parent=$(dirname -- "$STATE_ROOT")
 require_root_dir "$state_parent" || exit 1
 for path in "$STATE_ROOT" "${STATE_ROOT}/logs-v7" "$AUDIT_ROOT" "$QUARANTINE_ROOT"; do
-  [[ ! -e $path ]] || require_root_dir "$path" || exit 1
+  [[ ! -e $path && ! -L $path ]] || require_root_dir "$path" || exit 1
 done
 install -d -o root -g root -m 0700 -- "$STATE_ROOT" \
   "${STATE_ROOT}/logs-v7" "$AUDIT_ROOT" "$QUARANTINE_ROOT"

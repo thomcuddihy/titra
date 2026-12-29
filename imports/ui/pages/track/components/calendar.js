@@ -1,5 +1,6 @@
 import dayjs from 'dayjs'
 import utc from 'dayjs/plugin/utc'
+import { Tracker } from 'meteor/tracker'
 import { Template } from 'meteor/templating'
 import { Modal } from 'bootstrap'
 import { FlowRouter } from 'meteor/ostrio:flow-router-extra'
@@ -21,9 +22,8 @@ import {
 Template.calendar.onCreated(function calendarCreated() {
   dayjs.extend(utc)
   this.subscribe('myprojects', {})
-  const today = dayjs.utc(dateOnlyFromLocalDate(new Date()), 'YYYY-MM-DD')
-  this.startDate = new ReactiveVar(today.startOf('month').toDate())
-  this.endDate = new ReactiveVar(today.endOf('month').toDate())
+  this.visibleRange = new ReactiveVar(null, (a, b) => a?.start.getTime() === b?.start.getTime()
+    && a?.end.getTime() === b?.end.getTime())
   this.tcid = new ReactiveVar()
   this.selectedProjectId = new ReactiveVar()
   this.selectedDate = new ReactiveVar()
@@ -39,8 +39,9 @@ Template.calendar.onRendered(() => {
       const interActionPlugin = await import('fullcalendar/interaction')
       const dayGridPlugin = await import('fullcalendar/daygrid')
       const classicThemePlugin = await import('fullcalendar/themes/classic')
+      if (templateInstance.isDestroyed || templateInstance.calendar) return
       const { Draggable } = interActionPlugin
-      const draggable = new Draggable(document.querySelector('.js-project-container'), {
+      templateInstance.draggable = new Draggable(document.querySelector('.js-project-container'), {
         itemSelector: '.drag',
       })
       const calendarEl = document.getElementById('cal')
@@ -59,43 +60,16 @@ Template.calendar.onRendered(() => {
         timeZone: 'UTC', // Ensure consistent timezone usage
         now: dateOnlyFromLocalDate(new Date()),
         firstDay: getUserSetting('startOfWeek'),
-        themeSystem: 'classic',
-        buttonIcons: false,
-        events: (fetchInfo, successCallback) => {
-          templateInstance.startDate.set(fetchInfo.start)
-          templateInstance.endDate.set(fetchInfo.end)
-          const events = Timecards.find(
-            {
-              date: {
-                $gte: templateInstance.startDate.get(),
-                $lte: templateInstance.endDate.get(),
-              },
-            },
-          ).map((it) => (
-            {
-              id: it._id,
-              title: it.task,
-              start: getTimecardDateOnly(it),
-              allDay: true,
-              backgroundColor: hex2rgba(Projects.findOne({ _id: it.projectId }).color ? Projects.findOne({ _id: it.projectId }).color : '#009688', 100),
-              borderColor: 'rgba(255, 255, 255, 0)',
-              extendedProps: {
-                hours: it.hours,
-              },
-            }))
-          getHolidays().then((holidays) => {
-            holidays.forEach((holiday) => {
-              if (holiday.type === 'public') {
-                events.push({
-                  title: holiday.name,
-                  start: holiday.date,
-                  allDay: true,
-                  display: 'background',
-                })
-              }
-            })
-            successCallback(events)
-          })
+        // FullCalendar fetches the optional holiday layer independently of bookings.
+        events: async ({ start, end }) => {
+          const years = new Set([start.getUTCFullYear(), new Date(+end - 1).getUTCFullYear()])
+          const holidays = await Promise.all([...years].map(getHolidays))
+          return holidays.flat().filter((holiday) => holiday.type === 'public').map((holiday) => ({
+            title: holiday.name,
+            start: holiday.date,
+            allDay: true,
+            display: 'background',
+          }))
         },
         eventDidMount: (info) => {
           if (window.innerWidth >= 768) {
@@ -135,6 +109,7 @@ Template.calendar.onRendered(() => {
           new Modal($('#edit-tc-entry-modal')[0], { focus: false }).show()
         },
         datesSet: (dateInfo) => {
+          templateInstance.visibleRange.set({ start: dateInfo.start, end: dateInfo.end })
           FlowRouter.setQueryParams({ date: dayjs.utc(dateInfo.view.currentStart).format('YYYY-MM-DD') }) // Ensure consistent timezone usage
         },
       })
@@ -143,21 +118,31 @@ Template.calendar.onRendered(() => {
     }
   })
   templateInstance.autorun(() => {
-    templateInstance.periodTimecardsSub = templateInstance.subscribe(
-      'periodTimecards',
-      {
-        startDate: templateInstance.startDate.get(),
-        endDate: templateInstance.endDate.get(),
-        userId: Meteor.userId(),
-      },
-    )
-  })
-  templateInstance.autorun(() => {
-    if (templateInstance.calendarInitialized.get()) {
-      if (templateInstance.periodTimecardsSub.ready()) {
-        templateInstance.calendar.refetchEvents()
-      }
-    }
+    const range = templateInstance.visibleRange.get()
+    if (!range || !templateInstance.calendarInitialized.get()) return
+    const { start, end } = range
+    // FullCalendar supplies an exclusive end. The publication uses an inclusive end.
+    const userId = Meteor.userId()
+    if (!userId) return
+    const handle = templateInstance.subscribe('periodTimecards', {
+      startDate: start, endDate: new Date(+end - 1), userId,
+    })
+    const events = handle.ready() ? Timecards.find({
+      userId, date: { $gte: start, $lt: end },
+    }).map((card) => ({
+      id: card._id,
+      title: card.task || '',
+      start: getTimecardDateOnly(card),
+      allDay: true,
+      backgroundColor: hex2rgba(Projects.findOne(card.projectId)?.color || '#009688', 100),
+      borderColor: 'rgba(255, 255, 255, 0)',
+      extendedProps: { hours: card.hours },
+    })) : []
+    const calendar = templateInstance.calendar
+    Tracker.nonreactive(() => calendar.batchRendering(() => {
+      calendar.getEventSourceById('bookings')?.remove()
+      calendar.addEventSource({ id: 'bookings', events })
+    }))
   })
 })
 
@@ -176,5 +161,6 @@ Template.calendar.helpers({
 })
 
 Template.calendar.onDestroyed(function calendarDestroyed() {
-  delete this.calendar
+  this.draggable?.destroy()
+  this.calendar?.destroy()
 })

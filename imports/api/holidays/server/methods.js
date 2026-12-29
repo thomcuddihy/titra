@@ -82,7 +82,9 @@ const getHolidays = new ValidatedMethod({
     check(args, Match.Maybe({ year: Match.Maybe(Number) }))
   },
   mixins: [authenticationMixin],
-  async run({ year } = {}) {
+  async run(args) {
+    // Older DDP clients serialize an omitted argument in the params array as null.
+    const year = args?.year
     return runBoundedHolidayWork(this, async () => {
       const h = await getCurrentHoliday()
       if (!h) return []
