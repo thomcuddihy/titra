@@ -37,6 +37,15 @@ describe('System metadata and reference data (server)', function () {
     assert.equal(typeof adminResult.mongo.mongoVersion, 'string')
   })
 
+  it('accepts legacy DDP null and explicit holiday years without changing the default', async function () {
+    const current = await call(getHolidays, member, {})
+    assert.deepEqual(await call(getHolidays, member, null), current)
+    assert.deepEqual(await call(getHolidays, member), current)
+    const specific = await call(getHolidays, member, { year: 2025 })
+    assert.ok(specific.some(x => String(x.date).startsWith('2025-10-26')))
+    await assert.rejects(() => call(getHolidays, member, { year: 9999 }))
+  })
+
   it('lists holiday locations and finds Austria’s fixed national holiday', async function () {
     assert.ok((await call(getHolidayCountries, member)).AT)
     const states = await call(getHolidayStates, member, { country: 'AT' })
