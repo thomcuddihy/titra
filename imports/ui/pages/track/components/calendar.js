@@ -55,8 +55,9 @@ Template.calendar.onRendered(() => {
           right: 'today prev,next',
         },
         droppable: true,
-        aspectRatio: 2,
-        height: 'auto',
+        // Keep the grid stable as bookings arrive. FullCalendar exposes overflow in a day popover.
+        height: 'clamp(680px, 82vh, 1100px)',
+        dayMaxEvents: true,
         timeZone: 'UTC', // Ensure consistent timezone usage
         now: dateOnlyFromLocalDate(new Date()),
         firstDay: getUserSetting('startOfWeek'),
