@@ -106,31 +106,44 @@ Template.timeline.onRendered(() => {
   const today = dayjs.utc(dateOnlyFromLocalDate(new Date()), 'YYYY-MM-DD')
   document.querySelector(`[data-date-only="${today.format('YYYY-MM-DD')}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' })
   const templateInstance = Template.instance()
+  const scheduleStart = (delay) => {
+    Meteor.clearTimeout(templateInstance.startTimer)
+    templateInstance.startTimer = Meteor.setTimeout(() => {
+      if (templateInstance.timelineClosed) return
+      const first = templateInstance.find('tbody tr:first-child')
+      if (first) templateInstance.startObserver.observe(first)
+    }, delay)
+  }
   templateInstance.startObserver = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
-      if (entry.isIntersecting) {
+      if (!templateInstance.timelineClosed && entry.isIntersecting) {
         templateInstance.startDate.set(templateInstance.startDate.get().subtract(1, 'week'))
         templateInstance.startObserver.unobserve(entry.target)
-        templateInstance.$('tbody tr:nth-child(2)')[0].scrollIntoView()
-        Meteor.setTimeout(() => {
-          templateInstance.startObserver.observe(templateInstance.$('tbody tr:first-child')[0])
-        }, 500)
+        templateInstance.find('tbody tr:nth-child(2)')?.scrollIntoView()
+        scheduleStart(500)
       }
     })
   }, { threshold: 1 })
   templateInstance.endObserver = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
-      if (entry.isIntersecting) {
+      if (!templateInstance.timelineClosed && entry.isIntersecting) {
         templateInstance.endDate.set(templateInstance.endDate.get().add(1, 'week'))
         templateInstance.endObserver.disconnect()
-        templateInstance.endObserver.observe(templateInstance.$('tbody tr:last-child')[0])
+        const last = templateInstance.find('tbody tr:last-child')
+        if (last) templateInstance.endObserver.observe(last)
       }
     })
   }, { threshold: 1 })
-  templateInstance.endObserver.observe(templateInstance.$('tbody tr:last-child')[0])
-  Meteor.setTimeout(() => {
-    templateInstance.startObserver.observe(templateInstance.$('tbody tr:first-child')[0])
-  }, 1000)
+  const last = templateInstance.find('tbody tr:last-child')
+  if (last) templateInstance.endObserver.observe(last)
+  scheduleStart(1000)
+})
+
+Template.timeline.onDestroyed(function timelineDestroyed() {
+  this.timelineClosed = true
+  Meteor.clearTimeout(this.startTimer)
+  this.startObserver?.disconnect()
+  this.endObserver?.disconnect()
 })
 
 Template.timeline.events({
