@@ -14,9 +14,9 @@ import {
   getGlobalSetting,
   timeInUserUnit,
   getUserTimeUnitVerbose,
-  waitForElement,
 } from '../../../utils/frontend_helpers'
 import { collectExportPages } from '../../../utils/exportCollection.js'
+import { scheduleCharts } from './chartLifecycle.js'
 import './dashboard.html'
 
 // Visitor input narrows the existing dashboard subscription; it never changes the
@@ -218,78 +218,62 @@ Template.dashboard.onRendered(() => {
   templateInstance.autorun((computation) => {
     const rows = dashboardRows(templateInstance)
     if (templateInstance.subscriptionsReady() && rows.length > 0) {
-      window.requestAnimationFrame(() => {
-        import('frappe-charts').then(async (chartModule) => {
-          const { Chart } = chartModule
-          let temphours = 0
-          templateInstance.totalHours.set(0)
-          const taskmap = new Map()
-          const datemap = new Map()
-          const precision = getUserSetting('precision')
-          for (const timecard of rows) {
-            if (computation.invalidated) return
-            const emojifiedTask = await emojify(timecard.task)
-            const task = $('<span>').text(emojifiedTask).html()
-            const date = dayjs.utc(timecard.date).format('DDMMYYYY')
-            const hours = Number(timeInUnitHelper(timecard.hours))
-            taskmap.set(task, (taskmap.get(task) || 0) + hours)
-            datemap.set(date, (datemap.get(date) || 0) + hours)
-            temphours += timecard.hours
-          }
+      scheduleCharts(computation, async (mount) => {
+        const { Chart } = await import('frappe-charts')
+        if (computation.invalidated) return
+        let temphours = 0
+        templateInstance.totalHours.set(0)
+        const taskmap = new Map()
+        const datemap = new Map()
+        const precision = getUserSetting('precision')
+        for (const timecard of rows) {
           if (computation.invalidated) return
-          templateInstance.totalHours.set(temphours)
-          if (!templateInstance.view.isDestroyed) {
-            waitForElement(templateInstance, '.js-linechart-container').then((linechartContainer) => {
-              if (computation.invalidated) return
-              if (templateInstance.linechart) {
-                templateInstance.linechart.destroy()
-              }
-              templateInstance.linechart = new Chart(linechartContainer, {
-                type: 'bar',
-                colors: ['#009688'],
-                data: {
-                  labels: [...datemap.keys()].map((value) => dayjs.utc(value, 'DDMMYYYY').format(getGlobalSetting('dateformat'))),
-                  datasets: [{
-                    values: [...datemap.values()],
-                  }],
-                },
-                barOptions: {
-                  spaceRatio: 0.2, // default: 1
-                },
-                tooltipOptions: {
-                  formatTooltipY: (value) => `${Number(value).toFixed(precision)} ${timeUnitHelper()}`,
-                },
-              })
-            })
-            waitForElement(templateInstance, '.js-piechart-container').then((piechartContainer) => {
-              if (computation.invalidated) return
-              if (templateInstance.piechart) {
-                templateInstance.piechart.destroy()
-              }
-              templateInstance.piechart = new Chart(piechartContainer, {
-                type: 'pie',
-                colors: randomColor({ hue: '#455A64', luminosity: 'dark', count: taskmap.size }),
-                maxSlices: 6,
-                data: {
-                  labels: [...taskmap.keys()],
-                  datasets: [{
-                    values: [...taskmap.values()],
-                  }],
-                },
-                tooltipOptions: {
-                  formatTooltipY: (value) => `${value} ${getUserSetting('timeunit') === 'd' ? t('globals.day_plural') : t('globals.hour_plural')}`,
-                },
-              })
-            })
-          }
+          const emojifiedTask = await emojify(timecard.task)
+          const task = $('<span>').text(emojifiedTask).html()
+          const date = dayjs.utc(timecard.date).format('DDMMYYYY')
+          const hours = Number(timeInUnitHelper(timecard.hours))
+          taskmap.set(task, (taskmap.get(task) || 0) + hours)
+          datemap.set(date, (datemap.get(date) || 0) + hours)
+          temphours += timecard.hours
+        }
+        if (computation.invalidated) return
+        templateInstance.totalHours.set(temphours)
+        mount(Chart, templateInstance.find('.js-linechart-container'), {
+          type: 'bar',
+          colors: ['#009688'],
+          data: {
+            labels: [...datemap.keys()].map((value) => dayjs.utc(value, 'DDMMYYYY').format(getGlobalSetting('dateformat'))),
+            datasets: [{
+              values: [...datemap.values()],
+            }],
+          },
+          barOptions: {
+            spaceRatio: 0.2, // default: 1
+          },
+          tooltipOptions: {
+            formatTooltipY: (value) => `${Number(value).toFixed(precision)} ${timeUnitHelper()}`,
+          },
         })
+        mount(Chart, templateInstance.find('.js-piechart-container'), {
+          type: 'pie',
+          colors: randomColor({ hue: '#455A64', luminosity: 'dark', count: taskmap.size }),
+          maxSlices: 6,
+          data: {
+            labels: [...taskmap.keys()],
+            datasets: [{
+              values: [...taskmap.values()],
+            }],
+          },
+          tooltipOptions: {
+            formatTooltipY: (value) => `${value} ${getUserSetting('timeunit') === 'd' ? t('globals.day_plural') : t('globals.hour_plural')}`,
+          },
+        })
+      }, (error) => {
+        if (templateInstance.internalCharts) templateInstance.chartPhase.set('error')
+        console.error(error)
       })
     } else {
       templateInstance.totalHours.set(0)
-      templateInstance.linechart?.destroy()
-      templateInstance.piechart?.destroy()
-      templateInstance.linechart = null
-      templateInstance.piechart = null
     }
   })
 })
@@ -384,8 +368,3 @@ Template.dashboard.events({
     tpl.password.set(password);
   }
 });
-
-Template.dashboard.onDestroyed(function dashboardDestroyed() {
-  this.linechart?.destroy()
-  this.piechart?.destroy()
-})

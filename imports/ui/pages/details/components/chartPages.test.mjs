@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
+import { scheduleCharts } from '../chartLifecycle.js'
 import { collectExportPages } from '../../../../utils/exportCollection.js'
 import { normalizeExportPageInput } from '../../../../api/timecards/server/exportPolicy.js'
 
@@ -17,17 +18,20 @@ function harness(callAsync, route = {}, cards = []) {
     set(value) { this.value = value }
   }
   const instance = {
+    find: () => ({ isConnected: true }),
     data: Object.fromEntries(['project', 'customer', 'resource', 'period'].map(key => [key, new ReactiveVar('all')])),
     subscriptionsReady: () => true, view: {}, autorun(fn) { this.run = fn },
   }
   const source = readFileSync(new URL('../dashboard.js', import.meta.url), 'utf8')
     .replace(/^import\s+['"][^'"]+['"]\s*;?\r?\n/gm, '')
     .replace(/^import\s+[\s\S]*?\s+from\s+['"][^'"]+['"]\s*;?\r?\n/gm, '')
-  vm.runInNewContext(source.replace("import('frappe-charts')", 'Promise.resolve({ Chart })'), {
-    Chart: class { constructor(element, config) { charts.push(config) } },
-    window: { requestAnimationFrame: callback => callback() },
+  vm.runInNewContext(source.replace("import('frappe-charts')", 'Promise.resolve({ Chart: MockChart })'), {
+    MockChart: class { constructor(element, config) { charts.push(config) } },
+    scheduleCharts: (...args) => scheduleCharts(...args, {
+      requestAnimationFrame: callback => callback(), cancelAnimationFrame() {},
+    }),
     Dashboards: { findOne() {} }, getUserSetting: () => 2, getGlobalSetting: () => 'YYYY-MM-DD',
-    emojify: async value => value, randomColor: () => [], waitForElement: async () => ({}),
+    emojify: async value => value, randomColor: () => [],
     $: () => ({ text: value => ({ html: () => value }) }),
     ReactiveVar, collectExportPages, t: key => key, FlowRouter: { getParam: () => route.id },
     Timecards: { find: ({ date }) => ({ fetch: () => cards.filter(card => (
@@ -59,9 +63,10 @@ test('Charts uses authorized pages across the 500 row boundary and sorts by date
   assert.equal(helpers.timecards().length, 501)
   assert.equal(+helpers.timecards()[0].date, 1)
   rendered()
-  instance.run({})
+  instance.run({ onInvalidate() {} })
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(charts.length, 2)
+  for (const chart of charts) assert.equal(chart.animate, false)
   assert.equal(charts[0].type, 'bar')
   assert.equal(charts[1].type, 'pie')
   assert.equal(charts[1].data.labels.length, 1)
@@ -106,4 +111,33 @@ test('visitor filters include late entries, reject reversed dates and reset per 
   apply()
   assert.ok(invalid)
   assert.deepEqual(helpers.timecards(), cards)
+})
+
+test('invalidation releases both observers, clears stale SVGs and blocks delayed mounts', async () => {
+  let draw
+  let stop
+  const events = []
+  const computation = { onInvalidate(fn) { stop = fn } }
+  const frames = {
+    requestAnimationFrame(fn) { draw = fn; return 7 },
+    cancelAnimationFrame(id) { events.push(id) },
+  }
+  class Chart {
+    constructor(element, options) { events.push(options.animate) }
+    destroy() { events.push('disconnect') }
+  }
+  const host = { isConnected: true, replaceChildren() { events.push('clear') } }
+  scheduleCharts(computation, async (mount) => {
+    mount(Chart, host, { type: 'bar' })
+    mount(Chart, host, { type: 'pie' })
+    mount(Chart, { isConnected: false }, {})
+    await Promise.resolve()
+    mount(Chart, host, {})
+  }, assert.fail, frames)
+  const pending = draw()
+  computation.invalidated = true
+  stop()
+  await pending
+  await draw()
+  assert.deepEqual(events, [false, false, 7, 'disconnect', 'clear', 'disconnect', 'clear'])
 })
