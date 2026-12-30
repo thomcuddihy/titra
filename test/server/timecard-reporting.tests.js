@@ -10,7 +10,7 @@ import Timecards from '../../imports/api/timecards/timecards.js'
 import {
   deleteTimeCardsForWeek, getDailyTimecards, getTotalHoursForPeriod, getWorkingHoursForPeriod,
   insertTimeCardMethod, sendToSiwapp, setTimeEntriesState, updateTimeCard, upsertWeek,
-  userTimeCardsForPeriodByProjectByTaskMethod,
+  userTimeCardsForPeriodByProjectByTaskMethod, timecardMutationScope,
 } from '../../imports/api/timecards/server/methods.js'
 
 describe('Time entry reporting and export (server)', function () {
@@ -175,7 +175,8 @@ describe('Time entry reporting and export (server)', function () {
     const chosen = await Timecards.insertAsync(card())
     const differentTask = await Timecards.insertAsync(card({ task: 'Build' }))
     const outside = await Timecards.insertAsync(card({ date: new Date(+endDate + 1) }))
-    for (const state of ['exported', 'billed', 'new']) {
+    const colleagueEntry = await Timecards.insertAsync(card({ userId: colleagueId }))
+    for (const state of ['exported', 'billed', 'new', 'notBillable']) {
       await call(setTimeEntriesState, { timeEntries: [chosen], state })
       assert.equal((await Timecards.findOneAsync(chosen)).state, state)
     }
@@ -183,6 +184,36 @@ describe('Time entry reporting and export (server)', function () {
     assert.equal(await Timecards.findOneAsync(chosen), undefined)
     assert.ok(await Timecards.findOneAsync(differentTask))
     assert.ok(await Timecards.findOneAsync(outside))
+    assert.ok(await Timecards.findOneAsync(colleagueEntry))
+  })
+
+  it('allows ordinary report export to mark own rows and a project administrator to mark team rows', async function () {
+    await Projects.updateAsync(projectId, { $set: { team: [colleagueId] } })
+    const own = await Timecards.insertAsync(card())
+    const colleagueEntry = await Timecards.insertAsync(card({ userId: colleagueId }))
+    // An ordinary team member can export a report containing both visible rows;
+    // only their own row changes status, without altering the exported report.
+    await asUser(colleagueId, () => setTimeEntriesState._execute({ userId: colleagueId },
+      { timeEntries: [own, colleagueEntry], state: 'exported' }))
+    assert.equal((await Timecards.findOneAsync(own)).state, undefined)
+    assert.equal((await Timecards.findOneAsync(colleagueEntry)).state, 'exported')
+    await call(setTimeEntriesState, { timeEntries: [own, colleagueEntry], state: 'billed' })
+    assert.equal((await Timecards.findOneAsync(own)).state, 'billed')
+    assert.equal((await Timecards.findOneAsync(colleagueEntry)).state, 'billed')
+  })
+
+  it('builds the status mutation scope from ownership and the administered projects only', function () {
+    assert.deepEqual(timecardMutationScope('caller', ['managed']),
+      { $or: [{ userId: 'caller' }, { projectId: { $in: ['managed'] } }] })
+    assert.deepEqual(timecardMutationScope('caller', []),
+      { $or: [{ userId: 'caller' }, { projectId: { $in: [] } }] })
+  })
+
+  it('excludes billed and non-billable rows before contacting Siwapp', async function () {
+    await Meteor.users.updateAsync(userId, { $set: { 'profile.siwappurl': 'https://example.invalid', 'profile.siwapptoken': 'fixture-only' } })
+    for (const state of ['billed', 'notBillable']) await Timecards.insertAsync(card({ state }))
+    const args = { projectId, timePeriod: 'custom', userId, customer: 'all', dates: { startDate, endDate } }
+    await assert.rejects(() => call(sendToSiwapp, args), { error: 'notifications.export_failed' })
   })
 
   it('blocks private Siwapp destinations before sending or marking records billed', async function () {

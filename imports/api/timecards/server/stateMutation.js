@@ -52,20 +52,26 @@ async function setAuthorizedTimeEntryStates({ callerId, timeEntries, state }, de
     }, { fields: { _id: 1 } })
     : []
   const administered = new Set(administeredProjectIds)
-  if (foreignProjectIds.some((projectId) => !administered.has(projectId))) {
+  if (state !== 'exported' && foreignProjectIds.some((projectId) => !administered.has(projectId))) {
     throw new TimeEntryStateMutationError('not-authorized')
   }
 
+  // A report can include readable team entries that the exporter cannot mark.
+  const authorizedIds = state === 'exported'
+    ? entries.filter((entry) => entry.userId === callerId || administered.has(entry.projectId))
+      .map((entry) => entry._id)
+    : ids
+  if (!authorizedIds.length) return { updated: 0, state }
   const authorization = [{ userId: callerId }]
   if (administered.size) authorization.push({ projectId: { $in: [...administered] } })
   const result = await dependencies.updateTimeEntries({
-    _id: { $in: ids },
+    _id: { $in: authorizedIds },
     $or: authorization,
   }, { $set: { state } })
-  if (!result || result.matchedCount !== ids.length) {
+  if (!result || result.matchedCount !== authorizedIds.length) {
     throw new TimeEntryStateMutationError('timecard-write-conflict')
   }
-  return { updated: ids.length, state }
+  return { updated: authorizedIds.length, state }
 }
 
 export {

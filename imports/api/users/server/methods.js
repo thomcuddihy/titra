@@ -2,6 +2,7 @@ import { ValidatedMethod } from 'meteor/mdg:validated-method'
 import { check, Match } from 'meteor/check'
 import { Accounts } from 'meteor/accounts-base'
 import { OAuth } from 'meteor/oauth'
+import { runTrustedProvisioning } from '../../../utils/registrationPolicy.server.js'
 import { authenticationMixin, adminAuthenticationMixin, transactionLogMixin } from '../../../utils/server_method_helpers.js'
 import {
   getTimerState,
@@ -422,9 +423,9 @@ const adminCreateUser = new ValidatedMethod({
     const profile = {
       currentLanguageProject, currentLanguageProjectDesc, name: normalizedName,
     }
-    const userId = await Accounts.createUserAsync({
+    const userId = await runTrustedProvisioning('admin', () => Accounts.createUserAsync({
       email, password, profile,
-    })
+    }))
     await Meteor.users.updateAsync({ _id: userId }, { $set: { isAdmin } })
     return userId
   },

@@ -6,7 +6,7 @@ import {
   validateStateMutationInput,
 } from './stateMutation.js'
 
-function fixture(entries, administered = []) {
+function fixture(entries, administered = [], matched = entries.length) {
   const calls = []
   return {
     calls,
@@ -21,7 +21,7 @@ function fixture(entries, administered = []) {
       },
       async updateTimeEntries(selector, modifier) {
         calls.push({ type: 'update', selector, modifier })
-        return { matchedCount: entries.length, modifiedCount: entries.length }
+        return { matchedCount: matched, modifiedCount: matched }
       },
     },
   }
@@ -98,4 +98,16 @@ test('missing records and concurrent authorization changes fail without partial 
     }, changed.dependencies),
     (error) => error.error === 'timecard-write-conflict',
   )
+})
+
+test('export marks only owned or administered entries in a mixed report', async () => {
+  const f = fixture([
+    { _id: 'own', userId: 'caller', projectId: 'p0' },
+    { _id: 'other', userId: 'other', projectId: 'p1' },
+  ], [], 1)
+  const result = await setAuthorizedTimeEntryStates({
+    callerId: 'caller', timeEntries: ['own', 'other'], state: 'exported',
+  }, f.dependencies)
+  assert.equal(result.updated, 1)
+  assert.deepEqual(f.calls.at(-1).selector._id, { $in: ['own'] })
 })
