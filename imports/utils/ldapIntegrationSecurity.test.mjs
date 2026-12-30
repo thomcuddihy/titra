@@ -22,12 +22,14 @@ async function loadLdapModule() {
   const debugModule = dataModule(`
     export const debugLog = (...args) => globalThis.__ldapDebugCalls.push(args)
   `)
+  const registrationModule = pathToFileURL(resolve('imports/utils/registrationPolicy.server.js')).href
   const securityModule = pathToFileURL(resolve('imports/utils/ldapSecurity.js')).href
   const source = readFileSync('imports/utils/ldap.js', 'utf8')
     .replace("'meteor/accounts-base'", `'${accountsModule}'`)
     .replace("'meteor/sha'", `'${shaModule}'`)
     .replace("'./server_method_helpers'", `'${settingsModule}'`)
     .replace("'./debugLog'", `'${debugModule}'`)
+    .replace("'./registrationPolicy.server.js'", `'${registrationModule}'`)
     .replace("'./ldapSecurity'", `'${securityModule}'`)
 
   globalThis.Meteor = {

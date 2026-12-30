@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import AdmZip from 'adm-zip'
+import { unzipSync, strFromU8 } from 'fflate'
 
 const moduleUrl = (source) => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
 // Exercise the real browser exporter and its ZIP/XML output; only the browser
@@ -21,7 +21,8 @@ async function exportArchive(data, sheetName = 'titra export', fileName = 'titra
   const download = downloads.at(-1)
   assert.equal(download.fileName, fileName)
   assert.equal(download.blob.type, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  return new AdmZip(Buffer.from(await download.blob.arrayBuffer()))
+  const files = unzipSync(new Uint8Array(await download.blob.arrayBuffer()))
+  return { readAsText: (path) => (files[path] ? strFromU8(files[path]) : '') }
 }
 
 test('XLSX preserves primitive values, precise hours, date labels, and a frozen filter header', async () => {
