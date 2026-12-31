@@ -31,6 +31,10 @@ test('late subscription readiness cannot overwrite a deep link or let stale tota
   const pending = []
   let created
   let ready = false
+  let loggingIn = true
+  let account = null
+  let subscriptions = 0
+  const holidays = []
   let date = '2026-12-14'
   class ReactiveVar {
     constructor(value) { this.value = value }
@@ -38,22 +42,48 @@ test('late subscription readiness cannot overwrite a deep link or let stale tota
     set(value) { this.value = value }
   }
   const instance = {
-    subscribe() {}, subscriptionsReady: () => ready,
+    subscribe(name) {
+      assert.equal(name, 'myprojects')
+      subscriptions += 1
+      return { ready: () => ready }
+    },
     autorun(fn) { callbacks.push(fn) },
   }
   const source = readFileSync(new URL('./weektable.js', import.meta.url), 'utf8')
   vm.runInNewContext(source.slice(source.indexOf('Template.weektable.onCreated'), source.indexOf('Template.weektable.helpers')), {
     Template: { weektable: { onCreated(fn) { created = fn } } },
     ReactiveVar, dayjs, utc, weekRange, getUserSetting: () => 1,
-    FlowRouter: { getQueryParam: () => date }, getHolidays: async () => [],
-    Meteor: { callAsync: () => new Promise(resolve => pending.push(resolve)) },
+    FlowRouter: { getQueryParam: () => date }, getHolidays: async year => {
+      holidays.push(year)
+      return [year]
+    },
+    Meteor: {
+      loggingIn: () => loggingIn, userId: () => 'restored', user: () => account,
+      callAsync: () => new Promise(resolve => pending.push(resolve)),
+    },
   })
   created.call(instance)
+  const startup = async () => {
+    await Promise.all(callbacks.map(fn => fn({})))
+    assert.equal(instance.startDate.get().format('YYYY-MM-DD'), date)
+    assert.equal(pending.length, 0)
+    assert.deepEqual(holidays, [])
+  }
+  await startup()
+  loggingIn = false
+  await startup()
+  account = { _id: 'old' }
+  await startup()
+  assert.equal(subscriptions, 0)
+  account = { _id: 'restored' }
+  await startup()
+  assert.equal(subscriptions, 1)
+  ready = true
   const first = {}
   const initial = callbacks.map(fn => fn(first))
   assert.equal(instance.startDate.get().format('YYYY-MM-DD'), date)
   first.invalidated = true
-  ready = true
+  assert.deepEqual(holidays, [2026])
   // Rerun all dependencies, including the late project subscription.
   const second = {}
   const refreshed = callbacks.map(fn => fn(second))
@@ -69,4 +99,51 @@ test('late subscription readiness cannot overwrite a deep link or let stale tota
   assert.equal(instance.startDate.get().format('YYYY-MM-DD'), date)
   assert.equal(instance.weekTotal.get(), 4)
   assert.deepEqual(instance.totalForWeekPerDay.get(), [4])
+  loggingIn = true
+  await Promise.all(callbacks.map(fn => fn({})))
+  assert.equal(pending.length, 6)
+  assert.equal(instance.weekTotal.get(), 0)
+  assert.equal(instance.holidays.get().length, 0)
+  assert.equal(instance.totalForWeekPerDay.get().length, 0)
+})
+
+test('project rows wait for the Week account and ignore responses after invalidation', () => {
+  const callbacks = []
+  const requests = []
+  let created
+  class ReactiveVar {
+    constructor(value) { this.value = value }
+    get() { return this.value }
+    set(value) { this.value = value }
+  }
+  const { start, end } = weekRange('2026-12-14', 1)
+  const instance = {
+    data: {
+      projectId: 'example', weekAccount: new ReactiveVar(null),
+      startDate: new ReactiveVar(start), endDate: new ReactiveVar(end),
+    },
+    autorun(fn) { callbacks.push(fn) },
+  }
+  const source = readFileSync(new URL('./weektable.js', import.meta.url), 'utf8')
+  vm.runInNewContext(source.slice(source.indexOf('Template.weektablerow.onCreated'), source.indexOf('Template.weektablerow.events')), {
+    Template: { weektablerow: { onCreated(fn) { created = fn } }, instance: () => instance },
+    ReactiveVar, dayjs, utc,
+    Meteor: { call(name, range, done) { requests.push({ name, range, done }) } },
+  })
+  created.call(instance)
+  const load = callbacks[0]
+  load({})
+  assert.equal(requests.length, 0)
+  instance.data.weekAccount.set('restored')
+  const computation = {}
+  load(computation)
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].name, 'userTimeCardsForPeriodByProjectByTask')
+  assert.equal(requests[0].range.startDate.toISOString(), '2026-12-14T00:00:00.000Z')
+  computation.invalidated = true
+  instance.data.weekAccount.set(null)
+  load({})
+  requests[0].done(null, ['obsolete'])
+  assert.equal(instance.methodTimeEntries.get().length, 0)
+  assert.equal(requests.length, 1)
 })

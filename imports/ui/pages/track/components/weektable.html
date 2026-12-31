@@ -27,7 +27,7 @@
             <th scope="col"></th>
           </thead>
             {{#each project in projects}}
-              {{>weektablerow projectName=project.name projectId=project._id startDate=startDate endDate=endDate}}
+              {{>weektablerow weekAccount=weekAccount projectName=project.name projectId=project._id startDate=startDate endDate=endDate}}
             {{/each}}
             <tfoot style="border-top-style:double;border-top-color:#dee2e6;">
             <td class="text-center">{{#if hasData}}{{getWeekTotal}}{{/if}}</td>

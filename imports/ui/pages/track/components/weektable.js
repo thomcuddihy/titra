@@ -24,7 +24,18 @@ function isHoliday(date) {
 
 Template.weektable.onCreated(function weekTableCreated() {
   dayjs.extend(utc)
-  this.subscribe('myprojects', {})
+  // A restored userId can precede the DDP login response. An anonymous
+  // myprojects subscription also reports ready, so subscribe only after login.
+  this.weekAccount = new ReactiveVar(null)
+  this.autorun(() => {
+    const id = Meteor.userId()
+    if (!id || Meteor.loggingIn() || Meteor.user({ fields: { _id: 1 } })?._id !== id) {
+      this.weekAccount.set(null)
+      return
+    }
+    const projects = this.subscribe('myprojects', {})
+    this.weekAccount.set(projects.ready() ? id : null)
+  })
 
   this.holidays = new ReactiveVar([])
   this.startDate = new ReactiveVar()
@@ -39,8 +50,9 @@ Template.weektable.onCreated(function weekTableCreated() {
     this.endDate.set(end)
   })
   this.autorun(async (computation) => {
-    const years = new Set([this.startDate.get().year(), this.endDate.get().year()])
     this.holidays.set([])
+    if (!this.weekAccount.get()) return
+    const years = new Set([this.startDate.get().year(), this.endDate.get().year()])
     const holidays = await Promise.all([...years].map(getHolidays))
     if (!computation.invalidated) this.holidays.set(holidays.flat())
   })
@@ -48,6 +60,7 @@ Template.weektable.onCreated(function weekTableCreated() {
     const range = { startDate: this.startDate.get().toDate(), endDate: this.endDate.get().toDate() }
     this.weekTotal.set(0)
     this.totalForWeekPerDay.set([])
+    if (!this.weekAccount.get()) return
     try {
       const [total, daily] = await Promise.all([
         Meteor.callAsync('getWeekTotal', range),
@@ -57,7 +70,7 @@ Template.weektable.onCreated(function weekTableCreated() {
       this.weekTotal.set(total || 0)
       this.totalForWeekPerDay.set(daily)
     } catch (error) {
-      if (!computation.invalidated) console.error(error)
+      if (!computation.invalidated) console.error('Week totals unavailable', error.error ?? error.name)
     }
   })
 })
@@ -67,8 +80,10 @@ Template.weektable.helpers({
     return weekColumns(Template.instance().startDate.get(), getGlobalSetting('weekviewDateFormat'))
   },
   projects() {
+    if (!Template.instance().weekAccount.get()) return []
     return Projects.find({ $or: [{ archived: { $exists: false } }, { archived: false }] })
   },
+  weekAccount() { return Template.instance().weekAccount },
   startDate() { return Template.instance().startDate },
   endDate() { return Template.instance().endDate },
   getTotalForDay(day) {
@@ -246,6 +261,10 @@ Template.weektablerow.onCreated(function weektablerowCreated() {
   this.methodTimeEntries = new ReactiveVar([])
   this.reactiveProjectId = new ReactiveVar()
   this.autorun((computation) => {
+    if (!this.data.weekAccount.get()) {
+      this.methodTimeEntries.set([])
+      return
+    }
     if (Template.instance().data?.projectId && Template.instance().data?.startDate?.get() && Template.instance().data?.endDate?.get()) {
       this.methodTimeEntries.set([])
       Meteor.call('userTimeCardsForPeriodByProjectByTask', {
@@ -255,7 +274,7 @@ Template.weektablerow.onCreated(function weektablerowCreated() {
       }, (error, result) => {
         if (computation.invalidated) return
         if (error) {
-          console.error(error)
+          console.error('Week project entries unavailable', error.error ?? error.name)
         } else {
           this.methodTimeEntries.set(result)
         }
