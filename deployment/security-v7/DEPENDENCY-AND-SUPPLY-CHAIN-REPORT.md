@@ -1,8 +1,14 @@
 # Titra v7 dependency and supply-chain review
 
-Dependency review updated 2026-12-28 for the v1.3.1 candidate.
+## 2026-12-31 follow-up to v1.3.3 HF2
 
-## Outcome
+The application lock now selects `js-yaml` 4.3.3 for `@eslint/eslintrc` (GHSA-2xrw-5p2q-h55j). The separate 5.5.0 copy used by date-holidays remains unchanged.
+
+The Meteor installer shrinkwrap now selects `rimraf` 6.1.7 and `glob` 15.0.20. Removing the override that forced 14.0.6 lets rimraf use its declared dependency range. The glob advisory GHSA-w4g8-mp59-hhc3 requires at least 15.0.14 for this release line.
+
+All four npm audits reported zero findings after the update. These changes affect linting and image construction. The server and email locks are unchanged.
+
+## v1.3.1 review, 2026-12-28
 
 The v1.3.1 build uses Meteor 3.6 and Node.js 26.15.1. The Docker recipe pins Node.js and MongoDB 7.0.40 by digest. The application upgrade does not replace the production database.
 
